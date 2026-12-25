@@ -72,8 +72,11 @@ a:hover{text-decoration:underline}
 .btn{padding:6px 13px;border:1px solid #d3d8dd;border-radius:7px;background:#fff;
   color:#4b5563;font:500 12.8px/1.4 var(--sans);cursor:pointer;transition:.14s;
   box-shadow:0 1px 2px rgba(31,35,40,.05)}
-.btn:hover{border-color:var(--ok);color:var(--ok)}
+.btn:hover:not(:disabled){border-color:var(--ok);color:var(--ok)}
 .btn[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff;box-shadow:0 2px 5px rgba(13,118,110,.2)}
+.btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.btn.btn-confirm{border-color:var(--err);color:var(--err);background:#fff}
+.btn.btn-confirm:hover:not(:disabled){border-color:var(--err);color:var(--err)}
 .bar input{margin-left:auto;width:220px;padding:6px 4px;border:0;border-bottom:1px solid var(--line-d);
   background:transparent;font:13.2px var(--sans);color:var(--ink);outline:none}
 .bar input:focus{border-bottom-color:var(--ok)}

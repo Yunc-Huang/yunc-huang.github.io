@@ -10,6 +10,51 @@
     qa:    { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} },
     essay: { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} }
   };
+  var confirmTimers = {};
+  var confirmPending = {};
+
+  function countAnswered(type) {
+    var st = state[type];
+    if (type === 'mcq') return Object.keys(st.picks).length;
+    var n = 0;
+    Object.keys(st.drafts).forEach(function (k) { if ((st.drafts[k] || '').trim()) n++; });
+    return n;
+  }
+
+  function refreshClearBtn(type) {
+    var btn = document.getElementById('clr-' + type);
+    if (!btn) return;
+    var n = countAnswered(type);
+    var pending = !!confirmPending[type];
+    btn.disabled = n === 0;
+    btn.classList.toggle('btn-confirm', pending && n > 0);
+    btn.textContent = (pending && n > 0) ? '确认清空？' : (n > 0 ? '清空作答 (' + n + ')' : '清空作答');
+  }
+
+  function clearQuizAnswers(type) {
+    var n = countAnswered(type);
+    if (!n) return;
+    if (!confirmPending[type]) {
+      confirmPending[type] = true;
+      clearTimeout(confirmTimers[type]);
+      confirmTimers[type] = setTimeout(function () {
+        confirmPending[type] = false;
+        refreshClearBtn(type);
+      }, 3000);
+      refreshClearBtn(type);
+      return;
+    }
+    clearTimeout(confirmTimers[type]);
+    confirmPending[type] = false;
+    var st = state[type];
+    if (type === 'mcq') {
+      st.picks = {};
+    } else {
+      st.drafts = {};
+      st.shown = {};
+    }
+    renderQuizPane(type);
+  }
 
   function escAttr(s) { return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   function escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
@@ -194,6 +239,10 @@
       ? '<button class="btn" id="exp-' + type + '" aria-pressed="' + st.showAllExp + '">' + (st.showAllExp ? '隐藏全部解析' : '显示全部答案与解析') + '</button>'
       : (st.mode === 'list' ? '<button class="btn" id="mask-' + type + '" aria-pressed="' + st.mask + '">答案遮罩</button>' : '');
 
+    var nAns = countAnswered(type);
+    var clrBtn = '<button class="btn' + (confirmPending[type] && nAns > 0 ? ' btn-confirm' : '') + '" id="clr-' + type + '"' + (nAns === 0 ? ' disabled' : '') + '>' +
+      (confirmPending[type] && nAns > 0 ? '确认清空？' : (nAns > 0 ? '清空作答 (' + nAns + ')' : '清空作答')) + '</button>';
+
     var searchHtml = st.mode === 'list'
       ? '<input type="search" id="flt-' + type + '" placeholder="筛选' + LABELS[type] + '…" value="' + escAttr(st.q) + '">'
       : '';
@@ -267,12 +316,14 @@
     pane.innerHTML = '<div class="bar"><div class="seg">' +
       '<button type="button" class="' + (st.mode === 'list' ? 'on' : '') + '" onclick="setQuizMode(\'' + type + '\',\'list\')">列表浏览</button>' +
       '<button type="button" class="' + (st.mode === 'speed' ? 'on' : '') + '" onclick="setQuizMode(\'' + type + '\',\'speed\')">速测模式</button>' +
-      '</div>' + extraBtn + searchHtml + '</div>' + bodyHtml;
+      '</div>' + extraBtn + clrBtn + searchHtml + '</div>' + bodyHtml;
 
     var maskBtn = document.getElementById('mask-' + type);
     if (maskBtn) maskBtn.onclick = function () { st.mask = !st.mask; st.shown = {}; renderQuizPane(type); };
     var expBtn = document.getElementById('exp-' + type);
     if (expBtn) expBtn.onclick = function () { st.showAllExp = !st.showAllExp; renderQuizPane(type); };
+    var clr = document.getElementById('clr-' + type);
+    if (clr) clr.onclick = function () { clearQuizAnswers(type); };
     var flt = document.getElementById('flt-' + type);
     if (flt) flt.oninput = function (e) {
       st.q = e.target.value;
@@ -284,8 +335,8 @@
 
   window.setQuizMode = function (type, mode) { state[type].mode = mode; renderQuizPane(type); };
   window.stepSpeed = function (type, delta) { state[type].idx += delta; renderQuizPane(type); };
-  window.pickMcq = function (qIdx, optIdx) { state.mcq.picks[qIdx] = optIdx; renderQuizPane('mcq'); };
-  window.saveDraft = function (type, qIdx, val) { state[type].drafts[qIdx] = val; };
+  window.pickMcq = function (qIdx, optIdx) { state.mcq.picks[qIdx] = optIdx; confirmPending.mcq = false; renderQuizPane('mcq'); };
+  window.saveDraft = function (type, qIdx, val) { state[type].drafts[qIdx] = val; confirmPending[type] = false; refreshClearBtn(type); };
   window.toggleListAns = function (type, qIdx) {
     var st = state[type];
     if (!st.mask) st.mask = true;
