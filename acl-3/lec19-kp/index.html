@@ -31,7 +31,6 @@
   <label for="pw">密码</label>
   <input id="pw" type="password" autofocus>
   <label class="remember"><input type="checkbox" id="rm"> 记住本设备（7 天）</label>
-  <label class="remember"><input type="checkbox" id="rmp"> 永久记住本设备</label>
   <button id="go" type="submit">解锁</button>
   <div class="err" id="err"></div>
 </form>
@@ -44,7 +43,6 @@
   var go = document.getElementById('go');
   var err = document.getElementById('err');
   var rm = document.getElementById('rm');
-  var rmp = document.getElementById('rmp');
   var REM_KEY = '__staticrypt_remember__';
   document.getElementById('ttl').textContent = data.title || '受保护的内容';
   if(!window.crypto || !crypto.subtle){
@@ -88,7 +86,7 @@
   function unlockWithPassword(password){
     return deriveKey(password, true).then(function(key){
       return decAny(key).then(function(res){
-        if(res.perm || rmp.checked){ saveRemember(key, true).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
+        if(res.perm){ saveRemember(key, true).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
         else if(rm.checked){ saveRemember(key, false).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
         else { try{ localStorage.removeItem(REM_KEY); }catch(e){} reveal(res.html); }
       });
