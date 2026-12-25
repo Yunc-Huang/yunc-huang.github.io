@@ -155,10 +155,20 @@ mark.hit{background:#cceee8;color:#084c46;padding:1px 3px;border-radius:3px;font
 .mcq-opt:hover{border-color:var(--accent);background:#fafcfd}
 .mcq-opt.right{border-color:var(--ok);background:var(--ok-l);color:var(--ok-d);font-weight:600}
 .mcq-opt.wrong{border-color:var(--err);background:var(--err-l);color:var(--err)}
-.mcq-exp{margin-top:10px;padding:10px 14px;border-left:3px solid var(--ok);background:#fff;
-  font-family:var(--serif);font-size:14px;line-height:1.8;color:var(--ink-2);display:none}
+.mcq-exp{margin-top:10px;display:none}
 .mcq-exp.show{display:block}
-.mcq-exp b{font-family:var(--sans);color:var(--ok-d);margin-right:6px}
+.mcq-exp-box{padding:10px 14px;border-left:3px solid var(--ok);background:#fff;
+  font-family:var(--serif);font-size:14px;line-height:1.8;color:var(--ink-2)}
+.mcq-exp-box + .mcq-exp-box{margin-top:8px}
+.mcq-exp-box b{font-family:var(--sans);color:var(--ok-d);margin-right:6px}
+.mcq-exp-box.is-err{border-left-color:var(--err)}
+.mcq-exp-box.is-err b{color:var(--err)}
+.mcq-kb{margin-top:4px;font-family:var(--sans);font-size:12.8px;line-height:1.68;color:var(--sub)}
+.mcq-kb em{font-style:normal;font-weight:600;color:var(--accent-d);margin-right:4px}
+.mcq-others{margin-top:10px}
+.mcq-other-row{padding:7px 0;border-bottom:1px solid var(--line)}
+.mcq-other-row:last-child{border-bottom:0;padding-bottom:2px}
+.mcq-other-row b{font-family:var(--sans);font-size:13px;color:var(--ink);margin-right:6px}
 
 /* ── 速测模式 ── */
 .speed-box{max-width:880px;padding:18px 8px 10px}
@@ -168,6 +178,7 @@ mark.hit{background:#cceee8;color:#084c46;padding:1px 3px;border-radius:3px;font
 .sp-stage{padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:10px;min-height:240px;
   box-shadow:0 1px 3px rgba(31,35,40,.04)}
 .sp-stage h3{font-size:1.1rem;line-height:1.55;margin:8px 0 12px;color:var(--ink)}
+.sp-stage .mcq-exp-box{background:#fafbfc}
 .sp-ans{font-size:14.8px;line-height:1.86;color:var(--ink-2);padding-top:12px;border-top:1px dashed var(--line);cursor:pointer;transition:.18s}
 .sp-ans.hid{filter:blur(8px);opacity:.15;user-select:none}
 .sp-nav{display:flex;align-items:center;justify-content:space-between;margin-top:16px;font-family:var(--sans)}

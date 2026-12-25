@@ -133,6 +133,49 @@
     });
   }
 
+  function renderMcqExp(item, pick, showExp, showAllExp) {
+    if (!showExp) return '<div class="mcq-exp"></div>';
+    var ansL = LETTERS[item.ans];
+    var optExps = item.optExps;
+    if (!optExps || !optExps.length) {
+      return '<div class="mcq-exp show"><div class="mcq-exp-box"><b>正确答案：' + ansL + '</b>' + item.exp + '</div></div>';
+    }
+    var blocks = [];
+    var pickedWrong = pick !== undefined && pick !== item.ans;
+    if (pickedWrong && optExps[pick]) {
+      var woe = optExps[pick];
+      blocks.push(
+        '<div class="mcq-exp-box is-err"><b>所选 ' + LETTERS[pick] + ' 错因：</b>' + escHtml(woe.why) +
+        (woe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + escHtml(woe.kb) + '</div>' : '') + '</div>'
+      );
+    }
+    var roe = optExps[item.ans];
+    blocks.push(
+      '<div class="mcq-exp-box"><b>正确答案：' + ansL + '</b>' + item.exp +
+      (roe && roe.kb ? '<div class="mcq-kb"><em>核心知识</em>' + escHtml(roe.kb) + '</div>' : '') + '</div>'
+    );
+    var others = [];
+    for (var oi = 0; oi < item.opts.length; oi++) {
+      if (oi === item.ans || (pickedWrong && oi === pick)) continue;
+      if (optExps[oi]) others.push(oi);
+    }
+    if (others.length) {
+      var otherLetters = others.map(function (i) { return LETTERS[i]; }).join('、');
+      var rows = others.map(function (oi) {
+        var oe = optExps[oi];
+        return '<div class="mcq-other-row"><b>' + LETTERS[oi] + ' 项：</b>' + escHtml(oe.why) +
+          (oe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + escHtml(oe.kb) + '</div>' : '') + '</div>';
+      }).join('');
+      blocks.push(
+        '<details class="q-fold mcq-others"' + (showAllExp ? ' open' : '') + '>' +
+          '<summary>查看其余 ' + others.length + ' 个干扰项错因与涉及知识（' + otherLetters + ' 项）</summary>' +
+          '<div class="q-in">' + rows + '</div>' +
+        '</details>'
+      );
+    }
+    return '<div class="mcq-exp show">' + blocks.join('') + '</div>';
+  }
+
   function renderQuizPane(type) {
     var st = state[type];
     var all = QUIZ[type] || [];
@@ -169,7 +212,7 @@
             return '<button class="' + cls + '" onclick="pickMcq(' + item._i + ',' + oi + ')">' + o + '</button>';
           }).join('');
           var showExp = pick !== undefined || st.showAllExp;
-          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div><div class="mcq-exp ' + (showExp ? 'show' : '') + '"><b>正确答案：' + LETTERS[item.ans] + '</b>' + item.exp + '</div></article>';
+          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExp(item, pick, showExp, st.showAllExp) + '</article>';
         }).join('') + '</div>';
       } else {
         bodyHtml = '<div class="q-list">' + list.map(function (item) {
@@ -201,7 +244,7 @@
           return '<button class="' + cls + '" onclick="pickMcq(' + st.idx + ',' + oi + ')">' + o + '</button>';
         }).join('');
         var showExp = pick !== undefined || st.showAllExp;
-        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div><div class="mcq-exp ' + (showExp ? 'show' : '') + '"><b>正确答案：' + LETTERS[item.ans] + '</b>' + item.exp + '</div>';
+        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExp(item, pick, showExp, st.showAllExp);
       } else {
         var draftRaw = st.drafts[st.idx] || '';
         var isShown = !!st.shown[st.idx];
