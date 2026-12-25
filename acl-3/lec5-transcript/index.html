@@ -21,6 +21,7 @@
   .err{color:#cf222e;font-size:12.5px;margin-top:10px;min-height:16px;text-align:center}
   .remember{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;color:#656d76}
   .remember input{width:auto}
+  body{visibility:hidden}
 </style>
 </head>
 <body>
@@ -68,11 +69,25 @@
     return next();
   }
   function reveal(html){
-    if(document.readyState === 'loading'){
-      document.addEventListener('DOMContentLoaded', function(){ document.open(); document.write(html); document.close(); });
-    } else {
+    function put(){
       document.open(); document.write(html); document.close();
+      document.documentElement.style.visibility='hidden';
+      var links=document.querySelectorAll('link[rel="stylesheet"]');
+      var pending=links.length;
+      function show(){ document.documentElement.style.visibility='visible'; }
+      if(!pending){ show(); return; }
+      for(var i=0;i<links.length;i++){
+        (function(l){
+          if(l.sheet){ if(--pending===0) show(); }
+          else {
+            l.addEventListener('load', function(){ if(--pending===0) show(); });
+            l.addEventListener('error', function(){ if(--pending===0) show(); });
+          }
+        })(links[i]);
+      }
+      setTimeout(show, 1500);
     }
+    if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', put); } else { put(); }
   }
   function saveRemember(key, permanent){
     try{
@@ -93,19 +108,20 @@
     });
   }
   // 尝试用本机记住的密钥自动解锁
+  function showGate(){ if(document.body) document.body.style.visibility='visible'; }
   function tryRemember(){
     try{
       var raw = localStorage.getItem(REM_KEY);
-      if(!raw) return;
+      if(!raw){ showGate(); return; }
       var o = JSON.parse(raw);
       if(o && o.e > Date.now() && o.s === data.salt){
         crypto.subtle.importKey('raw', b64(o.k), {name:'AES-GCM'}, false, ['decrypt']).then(function(key){
-          return decAny(key).then(function(res){ reveal(res.html); }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} });
-        }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} });
-      } else { localStorage.removeItem(REM_KEY); }
-    }catch(e){}
+          return decAny(key).then(function(res){ reveal(res.html); }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} showGate(); });
+        }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} showGate(); });
+      } else { localStorage.removeItem(REM_KEY); showGate(); }
+    }catch(e){ showGate(); }
   }
-  if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', tryRemember); } else { tryRemember(); }
+  if(document.readyState === 'loading'){ window.addEventListener('load', tryRemember); } else { tryRemember(); }
   gate.addEventListener('submit', function(ev){
     ev.preventDefault();
     err.textContent='';
