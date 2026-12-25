@@ -98,12 +98,22 @@
       });
     }catch(e){ return Promise.resolve(); }
   }
+  function saveSession(key){
+    try{
+      return crypto.subtle.exportKey('raw', key).then(function(raw){
+        var bin=''; var a=new Uint8Array(raw);
+        for(var i=0;i<a.length;i++)bin+=String.fromCharCode(a[i]);
+        sessionStorage.setItem(REM_KEY, JSON.stringify({k:btoa(bin), e:4102444800000, s:data.salt}));
+      });
+    }catch(e){ return Promise.resolve(); }
+  }
+  function clearRemember(){ try{ localStorage.removeItem(REM_KEY); }catch(e){} try{ sessionStorage.removeItem(REM_KEY); }catch(e){} }
   function unlockWithPassword(password){
     return deriveKey(password, true).then(function(key){
       return decAny(key).then(function(res){
         if(res.perm){ saveRemember(key, true).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
         else if(rm.checked){ saveRemember(key, false).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
-        else { try{ localStorage.removeItem(REM_KEY); }catch(e){} reveal(res.html); }
+        else { try{ clearRemember(); }catch(e){} saveSession(key).then(function(){ reveal(res.html); }, function(){ reveal(res.html); }); }
       });
     });
   }
@@ -111,14 +121,14 @@
   function showGate(){ if(document.body) document.body.style.visibility='visible'; }
   function tryRemember(){
     try{
-      var raw = localStorage.getItem(REM_KEY);
+      var raw = localStorage.getItem(REM_KEY) || sessionStorage.getItem(REM_KEY);
       if(!raw){ showGate(); return; }
       var o = JSON.parse(raw);
       if(o && o.e > Date.now() && o.s === data.salt){
         crypto.subtle.importKey('raw', b64(o.k), {name:'AES-GCM'}, false, ['decrypt']).then(function(key){
-          return decAny(key).then(function(res){ reveal(res.html); }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} showGate(); });
-        }, function(){ try{localStorage.removeItem(REM_KEY);}catch(e){} showGate(); });
-      } else { localStorage.removeItem(REM_KEY); showGate(); }
+          return decAny(key).then(function(res){ reveal(res.html); }, function(){ try{clearRemember();}catch(e){} showGate(); });
+        }, function(){ try{clearRemember();}catch(e){} showGate(); });
+      } else { clearRemember(); showGate(); }
     }catch(e){ showGate(); }
   }
   if(document.readyState === 'loading'){ window.addEventListener('load', tryRemember); } else { tryRemember(); }
