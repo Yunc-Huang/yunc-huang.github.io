@@ -1,0 +1,280 @@
+(function () {
+  'use strict';
+  var QUIZ = window.__KP_QUIZ__ || { mcq: [], term: [], qa: [], essay: [] };
+  var LETTERS = ['A', 'B', 'C', 'D'];
+  var LABELS = { mcq: '选择题', term: '名词解释', qa: '问答题', essay: '论述题方向' };
+  var state = {
+    tab: 'kp',
+    mcq:   { mode: 'list', idx: 0, showAllExp: false, picks: {}, q: '' },
+    term:  { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} },
+    qa:    { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} },
+    essay: { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} }
+  };
+
+  function escAttr(s) { return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+  function escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function switchTab(name) {
+    state.tab = name;
+    document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
+    document.querySelectorAll('.pane').forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + name); });
+    if (QUIZ[name]) renderQuizPane(name);
+  }
+  window.switchTab = switchTab;
+
+  document.querySelectorAll('.tab').forEach(function (b) {
+    b.addEventListener('click', function () {
+      switchTab(b.dataset.tab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  function jumpKp(id) {
+    switchTab('kp');
+    var el = document.getElementById(id);
+    if (el) {
+      var d = el.querySelector('.kp-det');
+      if (d) d.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('flash');
+      setTimeout(function () { el.classList.remove('flash'); }, 1200);
+    }
+  }
+  window.jumpKp = jumpKp;
+
+  function renderRefLink(ref) {
+    if (!ref) return '';
+    var m = ref.match(/(\d+)/);
+    if (!m) return '<span class="q-ref">' + escHtml(ref) + '</span>';
+    return '<a class="q-ref-link" href="#kp' + m[1] + '" onclick="event.stopPropagation();event.preventDefault();jumpKp(\'kp' + m[1] + '\')" title="跳转到对应知识点">' + escHtml(ref) + ' ↗</a>';
+  }
+
+  var STOP_CH = new Set('的了是在与和为而之以于其也等将把被对从由至有及或但并且一不这那所则即就都又更很可要能会应须如若因故各其此该'.split(''));
+  function highlightOverlap(answerHtml, userText) {
+    var u = (userText || '').trim();
+    if (!u) return { html: answerHtml, terms: [] };
+    var plainAns = answerHtml.replace(/<[^>]+>/g, '');
+    var uClean = u.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, ' ');
+    var found = new Set();
+    var chunks = uClean.split(/\s+/).filter(Boolean);
+    for (var ci = 0; ci < chunks.length; ci++) {
+      var ch = chunks[ci];
+      for (var len = Math.min(8, ch.length); len >= 2; len--) {
+        for (var i = 0; i <= ch.length - len; i++) {
+          var sub = ch.slice(i, i + len);
+          if (STOP_CH.has(sub[0]) || STOP_CH.has(sub[sub.length - 1])) continue;
+          if (plainAns.indexOf(sub) !== -1) found.add(sub);
+        }
+      }
+    }
+    var sorted = Array.from(found).sort(function (a, b) { return b.length - a.length; });
+    var kept = [];
+    for (var si = 0; si < sorted.length; si++) {
+      var w = sorted[si];
+      if (!kept.some(function (k) { return k.indexOf(w) !== -1; })) kept.push(w);
+    }
+    if (!kept.length) return { html: answerHtml, terms: [] };
+    var escRe = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+    var re = new RegExp('(' + kept.map(escRe).join('|') + ')', 'g');
+    var outHtml = answerHtml.replace(/(<[^>]+>)|([^<]+)/g, function (m, tag, txt) {
+      return tag ? tag : txt.replace(re, '<mark class="hit">$1</mark>');
+    });
+    return { html: outHtml, terms: kept.slice(0, 18) };
+  }
+
+  // 知识点：默认全部折叠
+  var folded = true;
+  var bFold = document.getElementById('bFold');
+  if (bFold) {
+    bFold.addEventListener('click', function () {
+      folded = !folded;
+      document.querySelectorAll('.kp-det').forEach(function (d) { d.open = !folded; });
+      bFold.setAttribute('aria-pressed', String(!folded));
+      bFold.textContent = folded ? '全部展开' : '全部折叠';
+    });
+  }
+
+  var bClozeKp = document.getElementById('bClozeKp');
+  if (bClozeKp) {
+    bClozeKp.addEventListener('click', function () {
+      var on = document.body.classList.toggle('cloze-kp');
+      bClozeKp.setAttribute('aria-pressed', String(on));
+      if (on) document.querySelectorAll('.kp-body strong.rev').forEach(function (s) { s.classList.remove('rev'); });
+    });
+  }
+
+  var bClozeOv = document.getElementById('bClozeOv');
+  if (bClozeOv) {
+    bClozeOv.addEventListener('click', function () {
+      var on = document.body.classList.toggle('cloze-ov');
+      bClozeOv.setAttribute('aria-pressed', String(on));
+      if (on) document.querySelectorAll('.ov-flow strong.rev').forEach(function (s) { s.classList.remove('rev'); });
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (e.target.tagName !== 'STRONG') return;
+    if (document.body.classList.contains('cloze-kp') && e.target.closest('.kp-body')) {
+      e.target.classList.toggle('rev');
+      e.stopPropagation();
+    } else if (document.body.classList.contains('cloze-ov') && e.target.closest('.ov-flow')) {
+      e.target.classList.toggle('rev');
+      e.stopPropagation();
+    }
+  });
+
+  var fltKp = document.getElementById('fltKp');
+  if (fltKp) {
+    fltKp.addEventListener('input', function () {
+      var v = fltKp.value.trim().toLowerCase();
+      document.querySelectorAll('.kp-unit').forEach(function (el) {
+        el.style.display = !v || el.textContent.toLowerCase().indexOf(v) !== -1 ? '' : 'none';
+      });
+    });
+  }
+
+  function renderQuizPane(type) {
+    var st = state[type];
+    var all = QUIZ[type] || [];
+    var pane = document.getElementById('pane-' + type);
+    if (!pane) return;
+    if (!all.length) {
+      pane.innerHTML = '<div class="q-list"><p style="color:var(--sub);padding:18px 4px">本讲暂无此类题目。</p></div>';
+      return;
+    }
+    var kw = st.q.trim().toLowerCase();
+    var list = all.map(function (x, i) { return Object.assign({ _i: i }, x); }).filter(function (x) {
+      return !kw || JSON.stringify(x).toLowerCase().indexOf(kw) !== -1;
+    });
+
+    var extraBtn = type === 'mcq'
+      ? '<button class="btn" id="exp-' + type + '" aria-pressed="' + st.showAllExp + '">' + (st.showAllExp ? '隐藏全部解析' : '显示全部答案与解析') + '</button>'
+      : (st.mode === 'list' ? '<button class="btn" id="mask-' + type + '" aria-pressed="' + st.mask + '">答案遮罩</button>' : '');
+
+    var searchHtml = st.mode === 'list'
+      ? '<input type="search" id="flt-' + type + '" placeholder="筛选' + LABELS[type] + '…" value="' + escAttr(st.q) + '">'
+      : '';
+
+    var bodyHtml = '';
+    if (st.mode === 'list') {
+      if (type === 'mcq') {
+        bodyHtml = '<div class="q-list">' + list.map(function (item) {
+          var pick = st.picks[item._i];
+          var opts = item.opts.map(function (o, oi) {
+            var cls = 'mcq-opt';
+            if (pick !== undefined) {
+              if (oi === item.ans) cls += ' right';
+              else if (oi === pick) cls += ' wrong';
+            }
+            return '<button class="' + cls + '" onclick="pickMcq(' + item._i + ',' + oi + ')">' + o + '</button>';
+          }).join('');
+          var showExp = pick !== undefined || st.showAllExp;
+          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div><div class="mcq-exp ' + (showExp ? 'show' : '') + '"><b>正确答案：' + LETTERS[item.ans] + '</b>' + item.exp + '</div></article>';
+        }).join('') + '</div>';
+      } else {
+        bodyHtml = '<div class="q-list">' + list.map(function (item) {
+          var draftRaw = st.drafts[item._i] || '';
+          var isShown = !st.mask || !!st.shown[item._i];
+          var cmp = isShown ? highlightOverlap(item.a, draftRaw) : { html: item.a, terms: [] };
+          var hitBar = (isShown && draftRaw.trim())
+            ? (cmp.terms.length
+                ? '<div class="hit-bar">命中 ' + cmp.terms.length + ' 处重合词：' + escHtml(cmp.terms.join('、')) + '</div>'
+                : '<div class="hit-bar" style="color:var(--sub);background:#f1f3f5">暂无明显重合关键词，可对照标准答案核对要点</div>')
+            : '';
+          return '<article class="q-row"><div class="q-meta"><span class="q-num">' + LABELS[type] + ' · ' + String(item._i + 1).padStart(2, '0') + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><textarea class="ans-input" placeholder="在此输入作答，点击下方“显示答案并比对”即可高亮重合字词…" oninput="saveDraft(\'' + type + '\',' + item._i + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" onclick="toggleListAns(\'' + type + '\',' + item._i + ')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="q-ans" style="' + (isShown ? '' : 'display:none') + '">' + cmp.html + '</div></article>';
+        }).join('') + '</div>';
+      }
+    } else {
+      var total = all.length;
+      st.idx = ((st.idx % total) + total) % total;
+      var item = all[st.idx];
+      var pct = Math.round(((st.idx + 1) / total) * 100);
+      var stageInner = '';
+      if (type === 'mcq') {
+        var pick = st.picks[st.idx];
+        var opts = item.opts.map(function (o, oi) {
+          var cls = 'mcq-opt';
+          if (pick !== undefined) {
+            if (oi === item.ans) cls += ' right';
+            else if (oi === pick) cls += ' wrong';
+          }
+          return '<button class="' + cls + '" onclick="pickMcq(' + st.idx + ',' + oi + ')">' + o + '</button>';
+        }).join('');
+        var showExp = pick !== undefined || st.showAllExp;
+        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div><div class="mcq-exp ' + (showExp ? 'show' : '') + '"><b>正确答案：' + LETTERS[item.ans] + '</b>' + item.exp + '</div>';
+      } else {
+        var draftRaw = st.drafts[st.idx] || '';
+        var isShown = !!st.shown[st.idx];
+        var cmp = isShown ? highlightOverlap(item.a, draftRaw) : { html: item.a, terms: [] };
+        var hitBar = (isShown && draftRaw.trim())
+          ? (cmp.terms.length
+              ? '<div class="hit-bar">命中 ' + cmp.terms.length + ' 处重合词：' + escHtml(cmp.terms.join('、')) + '</div>'
+              : '<div class="hit-bar" style="color:var(--sub);background:#f1f3f5">暂无明显重合关键词，可对照标准答案核对要点</div>')
+          : '';
+        stageInner = '<div class="q-meta"><span class="q-num">' + LABELS[type] + ' · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><textarea class="ans-input" placeholder="先默写作答，再点击“显示答案并比对”查看重合字词…" oninput="saveDraft(\'' + type + '\',' + st.idx + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" aria-pressed="' + isShown + '" onclick="toggleSpAns(\'' + type + '\')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="sp-ans ' + (isShown ? '' : 'hid') + '" id="spAns-' + type + '" onclick="toggleSpAns(\'' + type + '\')">' + cmp.html + '</div>';
+      }
+      var navTip = type === 'mcq' ? '支持键盘 1–4 选选项 · ← / → 切题' : '支持键盘 空格 显隐答案 · ← / → 切题';
+      bodyHtml = '<div class="speed-box">' +
+        '<div class="sp-top"><span>第 ' + (st.idx + 1) + ' / ' + total + ' 题</span><div class="sp-prog"><div class="sp-fill" style="width:' + pct + '%"></div></div><span>' + pct + '%</span></div>' +
+        '<div class="sp-stage">' + stageInner + '</div>' +
+        '<div class="sp-nav"><button type="button" onclick="stepSpeed(\'' + type + '\',-1)">← 上一题</button><span class="tip">' + navTip + '</span><button type="button" onclick="stepSpeed(\'' + type + '\',1)">下一题 →</button></div>' +
+        '</div>';
+    }
+
+    pane.innerHTML = '<div class="bar"><div class="seg">' +
+      '<button type="button" class="' + (st.mode === 'list' ? 'on' : '') + '" onclick="setQuizMode(\'' + type + '\',\'list\')">列表浏览</button>' +
+      '<button type="button" class="' + (st.mode === 'speed' ? 'on' : '') + '" onclick="setQuizMode(\'' + type + '\',\'speed\')">速测模式</button>' +
+      '</div>' + extraBtn + searchHtml + '</div>' + bodyHtml;
+
+    var maskBtn = document.getElementById('mask-' + type);
+    if (maskBtn) maskBtn.onclick = function () { st.mask = !st.mask; st.shown = {}; renderQuizPane(type); };
+    var expBtn = document.getElementById('exp-' + type);
+    if (expBtn) expBtn.onclick = function () { st.showAllExp = !st.showAllExp; renderQuizPane(type); };
+    var flt = document.getElementById('flt-' + type);
+    if (flt) flt.oninput = function (e) {
+      st.q = e.target.value;
+      renderQuizPane(type);
+      var n = document.getElementById('flt-' + type);
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    };
+  }
+
+  window.setQuizMode = function (type, mode) { state[type].mode = mode; renderQuizPane(type); };
+  window.stepSpeed = function (type, delta) { state[type].idx += delta; renderQuizPane(type); };
+  window.pickMcq = function (qIdx, optIdx) { state.mcq.picks[qIdx] = optIdx; renderQuizPane('mcq'); };
+  window.saveDraft = function (type, qIdx, val) { state[type].drafts[qIdx] = val; };
+  window.toggleListAns = function (type, qIdx) {
+    var st = state[type];
+    if (!st.mask) st.mask = true;
+    st.shown[qIdx] = !st.shown[qIdx];
+    renderQuizPane(type);
+  };
+  window.toggleSpAns = function (type) {
+    var st = state[type];
+    st.shown[st.idx] = !st.shown[st.idx];
+    renderQuizPane(type);
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    var t = state.tab;
+    if (QUIZ[t] && state[t].mode === 'speed') {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); window.stepSpeed(t, -1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); window.stepSpeed(t, 1); }
+      else if (t === 'mcq' && ['1', '2', '3', '4'].indexOf(e.key) !== -1) {
+        var oi = Number(e.key) - 1;
+        var cur = QUIZ.mcq[state.mcq.idx];
+        if (cur && oi < cur.opts.length) { e.preventDefault(); window.pickMcq(state.mcq.idx, oi); }
+      } else if (t !== 'mcq' && e.key === ' ') {
+        e.preventDefault();
+        window.toggleSpAns(t);
+      }
+    }
+  });
+
+  var totop = document.getElementById('totop');
+  if (totop) {
+    window.addEventListener('scroll', function () { totop.classList.toggle('show', window.scrollY > 500); }, { passive: true });
+    totop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
+})();
