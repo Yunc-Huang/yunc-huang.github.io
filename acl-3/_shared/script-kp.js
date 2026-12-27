@@ -178,6 +178,39 @@
     });
   }
 
+  var CN_LEC = { '一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,
+    '十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22 };
+
+  function makeKpAnchor(label, lecNum, kpNum) {
+    if (lecNum) {
+      return '<a class="kp-inline-link" href="../lec' + lecNum + '-kp/index.html#kp' + kpNum + '" title="跳转到第 ' + lecNum + ' 讲知识点 ' + kpNum + '">' + label + ' ↗</a>';
+    }
+    return '<a class="kp-inline-link" href="#kp' + kpNum + '" onclick="event.stopPropagation();event.preventDefault();jumpKp(\'kp' + kpNum + '\')" title="跳转到本讲知识点 ' + kpNum + '">' + label + ' ↗</a>';
+  }
+
+  function linkifyKpRefs(text) {
+    var safe = escHtml(text);
+    var re = /(?:(本讲)|第\s*([一二三四五六七八九十]+|\d+)\s*讲)?\s*知识点\s*(\d+(?:-\(\d+\))?(?:[、,，]\s*\d+(?:-\(\d+\))?)*)/g;
+    return safe.replace(re, function (full, localPrefix, lecRaw, numsStr) {
+      var lecNum = null;
+      if (lecRaw) {
+        lecNum = /^\d+$/.test(lecRaw) ? Number(lecRaw) : (CN_LEC[lecRaw] || null);
+      }
+      var parts = numsStr.split(/([、,，]\s*)/);
+      if (parts.length === 1) {
+        var m1 = numsStr.match(/^(\d+)/);
+        return m1 ? makeKpAnchor(full, lecNum, m1[1]) : full;
+      }
+      var prefix = full.slice(0, full.length - numsStr.length);
+      var linkedNums = parts.map(function (seg) {
+        if (/^[、,，]\s*$/.test(seg)) return seg;
+        var m = seg.match(/^(\d+)/);
+        return m ? makeKpAnchor(seg, lecNum, m[1]) : seg;
+      }).join('');
+      return prefix + linkedNums;
+    });
+  }
+
   function renderMcqExp(item, pick, showExp, showAllExp) {
     if (!showExp) return '<div class="mcq-exp"></div>';
     var ansL = LETTERS[item.ans];
@@ -190,14 +223,14 @@
     if (pickedWrong && optExps[pick]) {
       var woe = optExps[pick];
       blocks.push(
-        '<div class="mcq-exp-box is-err"><b>所选 ' + LETTERS[pick] + ' 错因：</b>' + escHtml(woe.why) +
-        (woe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + escHtml(woe.kb) + '</div>' : '') + '</div>'
+        '<div class="mcq-exp-box is-err"><b>所选 ' + LETTERS[pick] + ' 错因：</b>' + linkifyKpRefs(woe.why) +
+        (woe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + linkifyKpRefs(woe.kb) + '</div>' : '') + '</div>'
       );
     }
     var roe = optExps[item.ans];
     blocks.push(
       '<div class="mcq-exp-box"><b>正确答案：' + ansL + '</b>' + item.exp +
-      (roe && roe.kb ? '<div class="mcq-kb"><em>核心知识</em>' + escHtml(roe.kb) + '</div>' : '') + '</div>'
+      (roe && roe.kb ? '<div class="mcq-kb"><em>核心知识</em>' + linkifyKpRefs(roe.kb) + '</div>' : '') + '</div>'
     );
     var others = [];
     for (var oi = 0; oi < item.opts.length; oi++) {
@@ -208,8 +241,8 @@
       var otherLetters = others.map(function (i) { return LETTERS[i]; }).join('、');
       var rows = others.map(function (oi) {
         var oe = optExps[oi];
-        return '<div class="mcq-other-row"><b>' + LETTERS[oi] + ' 项：</b>' + escHtml(oe.why) +
-          (oe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + escHtml(oe.kb) + '</div>' : '') + '</div>';
+        return '<div class="mcq-other-row"><b>' + LETTERS[oi] + ' 项：</b>' + linkifyKpRefs(oe.why) +
+          (oe.kb ? '<div class="mcq-kb"><em>涉及知识</em>' + linkifyKpRefs(oe.kb) + '</div>' : '') + '</div>';
       }).join('');
       blocks.push(
         '<details class="q-fold mcq-others"' + (showAllExp ? ' open' : '') + '>' +
@@ -370,5 +403,9 @@
   if (totop) {
     window.addEventListener('scroll', function () { totop.classList.toggle('show', window.scrollY > 500); }, { passive: true });
     totop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
+
+  if (/^#kp\d+$/.test(location.hash)) {
+    jumpKp(location.hash.slice(1));
   }
 })();

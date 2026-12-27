@@ -168,6 +168,8 @@ mark.hit{background:#cceee8;color:#084c46;padding:1px 3px;border-radius:3px;font
 .mcq-exp-box.is-err b{color:var(--err)}
 .mcq-kb{margin-top:4px;font-family:var(--sans);font-size:12.8px;line-height:1.68;color:var(--sub)}
 .mcq-kb em{font-style:normal;font-weight:600;color:var(--accent-d);margin-right:4px}
+.mcq-kb a.kp-inline-link{color:var(--ok);font-weight:500;padding:0 3px;border-radius:4px;text-decoration:none;transition:background .14s}
+.mcq-kb a.kp-inline-link:hover{background:var(--ok-l);text-decoration:none}
 .mcq-others{margin-top:10px}
 .mcq-other-row{padding:7px 0;border-bottom:1px solid var(--line)}
 .mcq-other-row:last-child{border-bottom:0;padding-bottom:2px}
