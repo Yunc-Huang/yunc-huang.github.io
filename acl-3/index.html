@@ -70,22 +70,41 @@
   }
   function reveal(html){
     function put(){
-      document.open(); document.write(html); document.close();
-      document.documentElement.style.visibility='hidden';
-      var links=document.querySelectorAll('link[rel="stylesheet"]');
-      var pending=links.length;
-      function show(){ document.documentElement.style.visibility='visible'; }
-      if(!pending){ show(); return; }
-      for(var i=0;i<links.length;i++){
-        (function(l){
-          if(l.sheet){ if(--pending===0) show(); }
-          else {
-            l.addEventListener('load', function(){ if(--pending===0) show(); });
-            l.addEventListener('error', function(){ if(--pending===0) show(); });
-          }
-        })(links[i]);
+      var hideStyle='<style id="__gate_hide__">html{visibility:hidden}</style>';
+      var patched=html;
+      if(/<link[^>]*rel=["']stylesheet["']/i.test(patched)){
+        if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, hideStyle+'</head>');
+        else patched=hideStyle+patched;
       }
-      setTimeout(show, 1500);
+      document.open(); document.write(patched); document.close();
+      var links=document.querySelectorAll('link[rel="stylesheet"]');
+      var done=false, poll=null, timer=null;
+      function show(){
+        if(done) return;
+        done=true;
+        if(poll){ clearInterval(poll); poll=null; }
+        if(timer){ clearTimeout(timer); timer=null; }
+        var h=document.getElementById('__gate_hide__');
+        if(h && h.parentNode) h.parentNode.removeChild(h);
+        document.documentElement.style.visibility='visible';
+      }
+      if(!links.length){ show(); return; }
+      var failed=new Array(links.length);
+      function allReady(){
+        for(var i=0;i<links.length;i++){
+          if(!links[i].sheet && !failed[i]) return false;
+        }
+        return true;
+      }
+      if(allReady()){ show(); return; }
+      for(var i=0;i<links.length;i++){
+        (function(idx, l){
+          l.addEventListener('load', function(){ if(allReady()) show(); });
+          l.addEventListener('error', function(){ failed[idx]=true; if(allReady()) show(); });
+        })(i, links[i]);
+      }
+      poll=setInterval(function(){ if(allReady()) show(); }, 16);
+      timer=setTimeout(show, 1500);
     }
     if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', put); } else { put(); }
   }
