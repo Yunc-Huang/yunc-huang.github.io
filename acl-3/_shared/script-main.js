@@ -304,4 +304,162 @@
       if (!inside) clearHighlight();
     });
   })();
+
+  /* ── 笔记 ↔ 课堂实录 同章定位同步（无高亮，仅平滑滚动到对应章节） ── */
+  (function initNoteTranscriptSync() {
+    var KEY = '__acl3_sync_sec__';
+    var pm = location.pathname.match(/\/lec(\d+)-(note|transcript)(?:\/|$)/i);
+    if (!pm || !main) return;
+    var curLec = pm[1], curKind = pm[2].toLowerCase();
+
+    var LEC2_MAP = {
+      note: { sec1: 'sec1', sec2: 'sec2', sec3: 'sec7', sec4: 'sec6', sec5: 'sec21', sec6: 'sec24', sec7: 'sec27', sec8: 'sec33', sec9: 'sec38' },
+      transcript: { sec1: 'sec1', sec2: 'sec2', sec5: 'sec3', sec6: 'sec4', sec7: 'sec3', sec11: 'sec3', sec15: 'sec3', sec16: 'sec3', sec17: 'sec3', sec18: 'sec4', sec21: 'sec5', sec24: 'sec6', sec27: 'sec7', sec33: 'sec7', sec38: 'sec9' }
+    };
+
+    function cleanTitle(s) {
+      return String(s || '')
+        .replace(/^\s*(?:第[一二三四五六七八九十\d]+[章节讲]|附|[一二三四五六七八九十]+|\d+)\s*[、.．:：\s]*/, '')
+        .replace(/^(?:开篇|课程衔接与|本讲主线)[：:\s]*/, '')
+        .replace(/[\s\u3000·—\-（）()《》“”"':：,，。！？、]/g, '')
+        .toLowerCase();
+    }
+
+    function bigrams(s) {
+      var out = new Set();
+      if (!s) return out;
+      if (s.length < 2) { out.add(s); return out; }
+      for (var i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+      return out;
+    }
+
+    function titleScore(a, b) {
+      var ca = cleanTitle(a), cb = cleanTitle(b);
+      if (!ca || !cb) return 0;
+      if (ca === cb) return 1;
+      if (ca.length >= 3 && cb.length >= 3 && (ca.indexOf(cb) !== -1 || cb.indexOf(ca) !== -1)) {
+        return 0.78 + 0.2 * (Math.min(ca.length, cb.length) / Math.max(ca.length, cb.length));
+      }
+      var ga = bigrams(ca), gb = bigrams(cb), inter = 0;
+      ga.forEach(function (g) { if (gb.has(g)) inter++; });
+      if (!inter) return 0;
+      return (2 * inter) / (ga.size + gb.size);
+    }
+
+    function findBestByTitle(queryTitle, candidates) {
+      var best = null, bestScore = 0;
+      for (var i = 0; i < candidates.length; i++) {
+        var sc = titleScore(queryTitle, candidates[i].title);
+        if (sc > bestScore) { bestScore = sc; best = candidates[i]; }
+      }
+      return { item: best, score: bestScore };
+    }
+
+    function currentReadingState() {
+      var y = window.scrollY + 130;
+      var curTocEl = null;
+      for (var i = 0; i < secs.length; i++) {
+        if (secs[i] && secs[i].offsetTop <= y) curTocEl = secs[i];
+      }
+      var heads = main.querySelectorAll('h2[id], h3[id]');
+      var curHeadEl = null;
+      for (var j = 0; j < heads.length; j++) {
+        if (heads[j].offsetTop <= y) curHeadEl = heads[j];
+      }
+      var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      return {
+        tocId: curTocEl ? curTocEl.id : '',
+        tocTitle: curTocEl ? (curTocEl.textContent || '').trim() : '',
+        headId: curHeadEl ? curHeadEl.id : '',
+        headTitle: curHeadEl ? (curHeadEl.textContent || '').trim() : '',
+        ratio: Math.min(1, Math.max(0, window.scrollY / maxScroll))
+      };
+    }
+
+    // 捕获阶段记录当前章节，确保在按钮内联 onclick 跳转前写入
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest && e.target.closest('.topbar button');
+      if (!btn) return;
+      var oc = btn.getAttribute('onclick') || '';
+      var tm = oc.match(/lec(\d+)-(note|transcript)\//i);
+      if (!tm || tm[1] !== curLec) return;
+      var toKind = tm[2].toLowerCase();
+      if (toKind === curKind) return;
+      try {
+        if (window.scrollY < 100) {
+          sessionStorage.removeItem(KEY);
+          return;
+        }
+        var cur = currentReadingState();
+        sessionStorage.setItem(KEY, JSON.stringify({
+          lec: curLec,
+          fromKind: curKind,
+          toKind: toKind,
+          tocId: cur.tocId,
+          tocTitle: cur.tocTitle,
+          headId: cur.headId,
+          headTitle: cur.headTitle,
+          ratio: cur.ratio,
+          ts: Date.now()
+        }));
+      } catch (err) {}
+    }, true);
+
+    // 若携带显式锚点（如从知识点页跳来），不干预
+    if (location.hash) return;
+
+    var raw = null;
+    try { raw = sessionStorage.getItem(KEY); } catch (e) {}
+    if (!raw) return;
+    var info = null;
+    try { info = JSON.parse(raw); } catch (e) {}
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    if (!info || info.lec !== curLec || info.toKind !== curKind || Date.now() - (info.ts || 0) > 120000) return;
+
+    var headCands = [].slice.call(main.querySelectorAll('h2[id], h3[id]')).map(function (el) {
+      return { el: el, id: el.id, title: (el.textContent || '').trim() };
+    });
+    var tocCands = secs.filter(Boolean).map(function (el) {
+      return { el: el, id: el.id, title: (el.textContent || '').trim() };
+    });
+
+    var targetEl = null;
+
+    // 1. 优先尝试精细子标题高置信匹配（如 lec2 笔记子节「严对偶」直达实录「八、严对偶」）
+    if (info.headTitle && info.headTitle !== info.tocTitle) {
+      var subHit = findBestByTitle(info.headTitle, headCands);
+      if (subHit.item && subHit.score >= 0.65) targetEl = subHit.item.el;
+    }
+
+    // 2. lec2 合并/拆分章节走精确映射表
+    if (!targetEl && curLec === '2' && LEC2_MAP[info.fromKind] && LEC2_MAP[info.fromKind][info.tocId]) {
+      targetEl = byId(LEC2_MAP[info.fromKind][info.tocId]);
+    }
+
+    // 3. 通用一级章节标题相似度匹配
+    if (!targetEl && info.tocTitle) {
+      var tocHit = findBestByTitle(info.tocTitle, tocCands.length ? tocCands : headCands);
+      if (tocHit.item && tocHit.score >= 0.25) targetEl = tocHit.item.el;
+    }
+
+    // 4. 兜底：按纵向进度比例找最接近章节
+    if (!targetEl && tocCands.length && typeof info.ratio === 'number') {
+      var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      var approxY = info.ratio * maxScroll;
+      var bestDist = Infinity;
+      for (var k = 0; k < tocCands.length; k++) {
+        var d = Math.abs(tocCands[k].el.offsetTop - approxY);
+        if (d < bestDist) { bestDist = d; targetEl = tocCands[k].el; }
+      }
+    }
+
+    if (targetEl) {
+      requestAnimationFrame(function () {
+        var topbar = document.querySelector('.topbar');
+        var offset = (topbar ? topbar.offsetHeight : 52) + 14;
+        var y = targetEl.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+      });
+    }
+  })();
 })();
