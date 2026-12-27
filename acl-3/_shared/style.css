@@ -365,11 +365,13 @@ mark{background:#dfe6ec;color:inherit;padding:1px 3px;border-radius:3px}
 .content .src-hl-sec.is-pulse{animation:srcPulseSlate 1.4s ease-out 1}
 .content .src-hl-sec.is-first{padding-top:12px !important;border-top-left-radius:8px;border-top-right-radius:8px}
 .content .src-hl-sec.is-last{padding-bottom:14px !important;border-bottom-left-radius:8px;border-bottom-right-radius:8px}
+.content .src-hl-sec:not(.is-last){margin-bottom:0 !important;padding-bottom:6px !important}
 .content .src-hl-sec + .src-hl-sec{margin-top:0 !important;padding-top:5px !important}
 .content .src-origin-bar{
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   margin:1.3rem 0 .45rem;padding:0 0 6px;border-bottom:1px solid var(--line);
   font-family:var(--sans);font-size:12.2px;color:var(--sub);
+  scroll-margin-top:calc(var(--topbar-h,52px) + 16px);
 }
 .content .src-origin-bar strong{color:var(--ink);font-weight:600}
 .content .src-origin-bar .back-link{

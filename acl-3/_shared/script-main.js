@@ -285,15 +285,18 @@
       if (idx === activeNodes.length - 1) el.classList.add('is-last');
     });
 
-    // 平滑定位到引导条上方（避开粘性顶栏）
-    requestAnimationFrame(function () {
+    // 平滑定位到引导条上方（避开粘性顶栏，并在样式/图片落位后再校准一次）
+    function scrollToOriginBar(behavior) {
       var scrollEl = originBar || target;
       if (!scrollEl || !scrollEl.isConnected) return;
       var topbar = document.querySelector('.topbar');
       var offset = (topbar ? topbar.offsetHeight : 52) + 16;
       var y = scrollEl.getBoundingClientRect().top + window.scrollY - offset;
-      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
-    });
+      window.scrollTo({ top: Math.max(0, y), behavior: behavior });
+    }
+    requestAnimationFrame(function () { scrollToOriginBar('auto'); });
+    setTimeout(function () { scrollToOriginBar('auto'); }, 220);
+    window.addEventListener('load', function () { scrollToOriginBar('auto'); }, { once: true });
 
     // 点击高亮区外正文/空白或侧栏目录时消退高亮（顶栏返回按钮保留）
     document.addEventListener('click', function (e) {
@@ -319,6 +322,7 @@
 
     function cleanTitle(s) {
       return String(s || '')
+        .replace(/\s*\d{1,2}:\d{2}(?:\s*[–—\-~]\s*\d{1,2}:\d{2})?\s*$/g, '')
         .replace(/^\s*(?:第[一二三四五六七八九十\d]+[章节讲]|附|[一二三四五六七八九十]+|\d+)\s*[、.．:：\s]*/, '')
         .replace(/^(?:开篇|课程衔接与|本讲主线)[：:\s]*/, '')
         .replace(/[\s\u3000·—\-（）()《》“”"':：,，。！？、]/g, '')
@@ -425,10 +429,11 @@
 
     var targetEl = null;
 
-    // 1. 优先尝试精细子标题高置信匹配（如 lec2 笔记子节「严对偶」直达实录「八、严对偶」）
-    if (info.headTitle && info.headTitle !== info.tocTitle) {
-      var subHit = findBestByTitle(info.headTitle, headCands);
-      if (subHit.item && subHit.score >= 0.65) targetEl = subHit.item.el;
+    // 1. 优先尝试精细标题高置信匹配（如实录「八、严对偶」直达笔记子节「4. 严对偶」）
+    var probeTitle = info.headTitle || info.tocTitle;
+    if (probeTitle) {
+      var subHit = findBestByTitle(probeTitle, headCands);
+      if (subHit.item && subHit.score >= 0.72) targetEl = subHit.item.el;
     }
 
     // 2. lec2 合并/拆分章节走精确映射表
