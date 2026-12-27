@@ -158,6 +158,27 @@
   }
 
   document.addEventListener('click', function (e) {
+    var srcLink = e.target.closest && e.target.closest('a.src-go');
+    if (srcLink) {
+      var unit = srcLink.closest('.kp-unit');
+      if (unit && unit.id) {
+        var noEl = unit.querySelector('.kp-no');
+        var tiEl = unit.querySelector('.kp-ti');
+        var href = srcLink.getAttribute('href') || '';
+        var hashIdx = href.indexOf('#');
+        try {
+          sessionStorage.setItem('__acl3_from_kp__', JSON.stringify({
+            kpId: unit.id,
+            kpNo: noEl ? noEl.textContent.trim() : unit.id.replace('kp', ''),
+            kpTitle: tiEl ? tiEl.textContent.trim() : '',
+            kpUrl: location.href.split('#')[0] + '#' + unit.id,
+            targetHash: hashIdx >= 0 ? href.slice(hashIdx) : '',
+            ts: Date.now()
+          }));
+        } catch (err) {}
+      }
+      return;
+    }
     if (e.target.tagName !== 'STRONG') return;
     if (document.body.classList.contains('cloze-kp') && e.target.closest('.kp-body')) {
       e.target.classList.toggle('rev');

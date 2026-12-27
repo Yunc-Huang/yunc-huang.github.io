@@ -202,4 +202,106 @@
     window.addEventListener('scroll', function () { if (sPanel.classList.contains("open")) { placePanel(); } }, { passive: true });
     window.addEventListener('resize', function () { if (sPanel.classList.contains('open')) { placePanel(); } });
   }
+
+  /* ── 从知识点页「查看原文」跳转进入：整节冰蓝灰高亮 + 页内跳回原知识点 ── */
+  (function initKpOriginHighlight() {
+    var KEY = '__acl3_from_kp__';
+    var raw = null;
+    try { raw = sessionStorage.getItem(KEY); } catch (e) {}
+    if (!raw) return;
+    var info = null;
+    try { info = JSON.parse(raw); } catch (e) {}
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
+    if (!info || !info.targetHash || Date.now() - (info.ts || 0) > 120000) return;
+    if (location.hash !== info.targetHash) return;
+
+    var anchorId = info.targetHash.slice(1);
+    var target = byId(anchorId);
+    if (!target || !main || !main.contains(target)) return;
+
+    var activeNodes = [];
+    var originBar = null;
+    var lastHighlightAt = Date.now();
+
+    function collectSectionNodes(anchorEl) {
+      var tag = anchorEl.tagName;
+      if (!/^H[234]$/.test(tag)) return [anchorEl];
+      var level = Number(tag.slice(1));
+      var nodes = [anchorEl];
+      var cur = anchorEl.nextElementSibling;
+      while (cur) {
+        if (/^H[1234]$/.test(cur.tagName) && Number(cur.tagName.slice(1)) <= level) break;
+        nodes.push(cur);
+        cur = cur.nextElementSibling;
+      }
+      return nodes;
+    }
+
+    function clearHighlight() {
+      activeNodes.forEach(function (el) {
+        el.classList.remove('src-hl-sec', 'is-pulse', 'is-first', 'is-last');
+      });
+      activeNodes = [];
+      if (originBar && originBar.parentNode) {
+        originBar.parentNode.removeChild(originBar);
+        originBar = null;
+      }
+    }
+
+    function goBackKp() {
+      if (info.kpUrl) { location.href = info.kpUrl; }
+    }
+
+    // 紧贴高亮原文上方的极轻行内引导条
+    var labelText = (info.kpNo ? info.kpNo + ' ' : '') + (info.kpTitle || '');
+    originBar = document.createElement('div');
+    originBar.className = 'src-origin-bar';
+    originBar.innerHTML =
+      '<span>来自知识点：<strong>' + esc(labelText) + '</strong></span>' +
+      '<button type="button" class="back-link">↩ 返回原知识点</button>' +
+      '<button type="button" class="dismiss-link">清除高亮</button>';
+    originBar.querySelector('.back-link').addEventListener('click', goBackKp);
+    originBar.querySelector('.dismiss-link').addEventListener('click', clearHighlight);
+    target.parentNode.insertBefore(originBar, target);
+
+    // 顶栏原有「✦ 知识点」按钮同步为轻量返回态
+    var kpBtns = document.querySelectorAll('.topbar button');
+    for (var bi = 0; bi < kpBtns.length; bi++) {
+      var oc = kpBtns[bi].getAttribute('onclick') || '';
+      if (oc.indexOf('-kp/') !== -1) {
+        kpBtns[bi].classList.add('back-kp-btn');
+        kpBtns[bi].removeAttribute('onclick');
+        kpBtns[bi].innerHTML = '↩ <span class="bt">返回知识点 ' + esc(info.kpNo || '') + '</span>';
+        kpBtns[bi].setAttribute('title', '返回知识点 ' + labelText);
+        kpBtns[bi].addEventListener('click', goBackKp);
+        break;
+      }
+    }
+
+    activeNodes = collectSectionNodes(target);
+    activeNodes.forEach(function (el, idx) {
+      el.classList.add('src-hl-sec', 'is-pulse');
+      if (idx === 0) el.classList.add('is-first');
+      if (idx === activeNodes.length - 1) el.classList.add('is-last');
+    });
+
+    // 平滑定位到引导条上方（避开粘性顶栏）
+    requestAnimationFrame(function () {
+      var scrollEl = originBar || target;
+      if (!scrollEl || !scrollEl.isConnected) return;
+      var topbar = document.querySelector('.topbar');
+      var offset = (topbar ? topbar.offsetHeight : 52) + 16;
+      var y = scrollEl.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    });
+
+    // 点击高亮区外正文/空白或侧栏目录时消退高亮（顶栏返回按钮保留）
+    document.addEventListener('click', function (e) {
+      if (!activeNodes.length) return;
+      if (Date.now() - lastHighlightAt < 300) return;
+      if (e.target.closest('.topbar') || e.target.closest('.src-origin-bar')) return;
+      var inside = activeNodes.some(function (n) { return n.contains(e.target); });
+      if (!inside) clearHighlight();
+    });
+  })();
 })();
