@@ -360,7 +360,8 @@
     }
 
     function currentReadingState() {
-      var y = window.scrollY + 130;
+      var topbarEl = document.querySelector('.topbar');
+      var y = window.scrollY + (topbarEl ? topbarEl.offsetHeight : 52) + 40;
       var curTocEl = null;
       for (var i = 0; i < secs.length; i++) {
         if (secs[i] && secs[i].offsetTop <= y) curTocEl = secs[i];
@@ -459,12 +460,39 @@
     }
 
     if (targetEl) {
-      requestAnimationFrame(function () {
+      var cancelled = false;
+      var timers = [];
+      function cancelSync() {
+        cancelled = true;
+        while (timers.length) clearTimeout(timers.pop());
+        window.removeEventListener('touchstart', cancelSync);
+        window.removeEventListener('wheel', cancelSync);
+      }
+      window.addEventListener('touchstart', cancelSync, { passive: true, once: true });
+      window.addEventListener('wheel', cancelSync, { passive: true, once: true });
+
+      function jumpToTarget() {
+        if (cancelled || !targetEl.isConnected) return;
         var topbar = document.querySelector('.topbar');
         var offset = (topbar ? topbar.offsetHeight : 52) + 14;
         var y = targetEl.getBoundingClientRect().top + window.scrollY - offset;
-        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
-      });
+        window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
+      }
+
+      var tries = 0;
+      function waitReadyThenJump() {
+        if (cancelled) return;
+        if (byId('__gate_hide__') && tries < 32) {
+          tries++;
+          timers.push(setTimeout(waitReadyThenJump, 50));
+          return;
+        }
+        requestAnimationFrame(jumpToTarget);
+        timers.push(setTimeout(jumpToTarget, 200));
+        timers.push(setTimeout(jumpToTarget, 600));
+      }
+      waitReadyThenJump();
+      window.addEventListener('load', jumpToTarget, { once: true });
     }
   })();
 })();
