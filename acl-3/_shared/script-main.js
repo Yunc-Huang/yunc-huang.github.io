@@ -359,9 +359,14 @@
       return { item: best, score: bestScore };
     }
 
+    function getScrollY() {
+      return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || (document.body ? document.body.scrollTop : 0) || 0;
+    }
+
     function currentReadingState() {
       var topbarEl = document.querySelector('.topbar');
-      var y = window.scrollY + (topbarEl ? topbarEl.offsetHeight : 52) + 40;
+      var scrollTop = getScrollY();
+      var y = scrollTop + (topbarEl ? topbarEl.offsetHeight : 52) + 40;
       var curTocEl = null;
       for (var i = 0; i < secs.length; i++) {
         if (secs[i] && secs[i].offsetTop <= y) curTocEl = secs[i];
@@ -377,8 +382,30 @@
         tocTitle: curTocEl ? (curTocEl.textContent || '').trim() : '',
         headId: curHeadEl ? curHeadEl.id : '',
         headTitle: curHeadEl ? (curHeadEl.textContent || '').trim() : '',
-        ratio: Math.min(1, Math.max(0, window.scrollY / maxScroll))
+        ratio: Math.min(1, Math.max(0, scrollTop / maxScroll))
       };
+    }
+
+    function writeSyncPayload(payload) {
+      var serialized = JSON.stringify(payload);
+      try { sessionStorage.setItem(KEY, serialized); } catch (e) {}
+      try {
+        if (!window.name || window.name.indexOf(KEY + ':') === 0) {
+          window.name = KEY + ':' + serialized;
+        }
+      } catch (e) {}
+    }
+
+    function readAndClearSyncPayload() {
+      var raw = null;
+      try { raw = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.indexOf(KEY + ':') === 0) {
+          if (!raw) raw = window.name.slice(KEY.length + 1);
+          window.name = '';
+        }
+      } catch (e) {}
+      return raw;
     }
 
     // 捕获阶段记录当前章节，确保在按钮内联 onclick 跳转前写入
@@ -390,35 +417,31 @@
       if (!tm || tm[1] !== curLec) return;
       var toKind = tm[2].toLowerCase();
       if (toKind === curKind) return;
-      try {
-        if (window.scrollY < 100) {
-          sessionStorage.removeItem(KEY);
-          return;
-        }
-        var cur = currentReadingState();
-        sessionStorage.setItem(KEY, JSON.stringify({
-          lec: curLec,
-          fromKind: curKind,
-          toKind: toKind,
-          tocId: cur.tocId,
-          tocTitle: cur.tocTitle,
-          headId: cur.headId,
-          headTitle: cur.headTitle,
-          ratio: cur.ratio,
-          ts: Date.now()
-        }));
-      } catch (err) {}
+      if (getScrollY() < 100) {
+        readAndClearSyncPayload();
+        return;
+      }
+      var cur = currentReadingState();
+      writeSyncPayload({
+        lec: curLec,
+        fromKind: curKind,
+        toKind: toKind,
+        tocId: cur.tocId,
+        tocTitle: cur.tocTitle,
+        headId: cur.headId,
+        headTitle: cur.headTitle,
+        ratio: cur.ratio,
+        ts: Date.now()
+      });
     }, true);
 
     // 若携带显式锚点（如从知识点页跳来），不干预
     if (location.hash) return;
 
-    var raw = null;
-    try { raw = sessionStorage.getItem(KEY); } catch (e) {}
+    var raw = readAndClearSyncPayload();
     if (!raw) return;
     var info = null;
     try { info = JSON.parse(raw); } catch (e) {}
-    try { sessionStorage.removeItem(KEY); } catch (e) {}
     if (!info || info.lec !== curLec || info.toKind !== curKind || Date.now() - (info.ts || 0) > 120000) return;
 
     var headCands = [].slice.call(main.querySelectorAll('h2[id], h3[id]')).map(function (el) {
@@ -465,18 +488,22 @@
       function cancelSync() {
         cancelled = true;
         while (timers.length) clearTimeout(timers.pop());
-        window.removeEventListener('touchstart', cancelSync);
+        window.removeEventListener('touchmove', cancelSync);
         window.removeEventListener('wheel', cancelSync);
       }
-      window.addEventListener('touchstart', cancelSync, { passive: true, once: true });
-      window.addEventListener('wheel', cancelSync, { passive: true, once: true });
 
       function jumpToTarget() {
         if (cancelled || !targetEl.isConnected) return;
         var topbar = document.querySelector('.topbar');
         var offset = (topbar ? topbar.offsetHeight : 52) + 14;
-        var y = targetEl.getBoundingClientRect().top + window.scrollY - offset;
-        window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
+        var y = Math.max(0, Math.round(targetEl.getBoundingClientRect().top + getScrollY() - offset));
+        var rootStyle = document.documentElement.style;
+        var prevBehavior = rootStyle.scrollBehavior;
+        rootStyle.scrollBehavior = 'auto';
+        window.scrollTo(0, y);
+        document.documentElement.scrollTop = y;
+        if (document.body) document.body.scrollTop = y;
+        requestAnimationFrame(function () { rootStyle.scrollBehavior = prevBehavior; });
       }
 
       var tries = 0;
@@ -490,6 +517,10 @@
         requestAnimationFrame(jumpToTarget);
         timers.push(setTimeout(jumpToTarget, 200));
         timers.push(setTimeout(jumpToTarget, 600));
+        timers.push(setTimeout(function () {
+          window.addEventListener('touchmove', cancelSync, { passive: true, once: true });
+          window.addEventListener('wheel', cancelSync, { passive: true, once: true });
+        }, 180));
       }
       waitReadyThenJump();
       window.addEventListener('load', jumpToTarget, { once: true });
