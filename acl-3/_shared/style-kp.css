@@ -74,6 +74,7 @@ a:hover{text-decoration:underline}
   box-shadow:0 1px 2px rgba(31,35,40,.05)}
 .btn:hover:not(:disabled){border-color:var(--ok);color:var(--ok)}
 .btn[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff;box-shadow:0 2px 5px rgba(13,118,110,.2)}
+.btn[aria-pressed="true"]:hover:not(:disabled){background:var(--ok-d);border-color:var(--ok-d);color:#fff}
 .btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
 .btn.btn-confirm{border-color:var(--err);color:var(--err);background:#fff}
 .btn.btn-confirm:hover:not(:disabled){border-color:var(--err);color:var(--err)}
@@ -160,6 +161,10 @@ mark.hit{background:#cceee8;color:#084c46;padding:1px 3px;border-radius:3px;font
 .mcq-opt.wrong{border-color:var(--err);background:var(--err-l);color:var(--err)}
 .mcq-exp{margin-top:10px;display:none}
 .mcq-exp.show{display:block}
+.mcq-exp-bar{display:flex;align-items:center;gap:8px;margin:2px 0 6px;font-family:var(--sans)}
+.mcq-exp-toggle{font-family:var(--sans);font-size:12px;font-weight:500;padding:3px 10px;border-radius:6px;cursor:pointer;
+  border:1px solid #d3d8dd;background:#fff;color:#4b5563;transition:.14s}
+.mcq-exp-toggle:hover{border-color:var(--ok);color:var(--ok);background:var(--ok-l)}
 .mcq-exp-box{padding:10px 14px;border-left:3px solid var(--ok);background:#fff;
   font-family:var(--serif);font-size:14px;line-height:1.8;color:var(--ink-2)}
 .mcq-exp-box + .mcq-exp-box{margin-top:8px}

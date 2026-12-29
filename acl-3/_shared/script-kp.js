@@ -5,10 +5,10 @@
   var LABELS = { mcq: '选择题', term: '名词解释', qa: '问答题', essay: '论述题方向' };
   var state = {
     tab: 'kp',
-    mcq:   { mode: 'list', idx: 0, showAllExp: false, picks: {}, q: '' },
-    term:  { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} },
-    qa:    { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} },
-    essay: { mode: 'list', idx: 0, mask: false, q: '', drafts: {}, shown: {} }
+    mcq:   { mode: 'list', idx: 0, showAllExp: false, picks: {}, expState: {}, q: '' },
+    term:  { mode: 'list', idx: 0, maskList: false, maskSpeed: true, q: '', drafts: {}, shown: {} },
+    qa:    { mode: 'list', idx: 0, maskList: false, maskSpeed: true, q: '', drafts: {}, shown: {} },
+    essay: { mode: 'list', idx: 0, maskList: false, maskSpeed: true, q: '', drafts: {}, shown: {} }
   };
   var confirmTimers = {};
   var confirmPending = {};
@@ -49,6 +49,7 @@
     var st = state[type];
     if (type === 'mcq') {
       st.picks = {};
+      st.expState = {};
     } else {
       st.drafts = {};
       st.shown = {};
@@ -275,6 +276,29 @@
     return '<div class="mcq-exp show">' + blocks.join('') + '</div>';
   }
 
+  function isMaskedMode(type) {
+    var st = state[type];
+    return st.mode === 'list' ? st.maskList : st.maskSpeed;
+  }
+
+  function isSubjShown(type, idx) {
+    var st = state[type];
+    var masked = isMaskedMode(type);
+    if (st.shown[idx] !== undefined) return !!st.shown[idx];
+    return !masked;
+  }
+
+  function isMcqExpShown(qIdx) {
+    var st = state.mcq;
+    if (st.expState[qIdx] !== undefined) return !!st.expState[qIdx];
+    return !!st.showAllExp;
+  }
+
+  function renderMcqExpCtrl(qIdx, pick, showExp) {
+    if (pick === undefined && !showExp) return '';
+    return '<div class="mcq-exp-bar"><button type="button" class="mcq-exp-toggle" onclick="toggleMcqExp(' + qIdx + ')">' + (showExp ? '收起解析 ▴' : '展开解析 ▾') + '</button></div>';
+  }
+
   function renderQuizPane(type) {
     var st = state[type];
     var all = QUIZ[type] || [];
@@ -289,9 +313,10 @@
       return !kw || JSON.stringify(x).toLowerCase().indexOf(kw) !== -1;
     });
 
+    var anyMcqExpOpen = type === 'mcq' && (st.showAllExp || all.some(function (_, idx) { return isMcqExpShown(idx); }));
     var extraBtn = type === 'mcq'
-      ? '<button class="btn" id="exp-' + type + '" aria-pressed="' + st.showAllExp + '">' + (st.showAllExp ? '隐藏全部解析' : '显示全部答案与解析') + '</button>'
-      : (st.mode === 'list' ? '<button class="btn" id="mask-' + type + '" aria-pressed="' + st.mask + '">答案遮罩</button>' : '');
+      ? '<button class="btn" id="exp-' + type + '" aria-pressed="' + anyMcqExpOpen + '">' + (anyMcqExpOpen ? '隐藏全部解析' : '显示全部答案与解析') + '</button>'
+      : '<button class="btn" id="mask-' + type + '" aria-pressed="' + isMaskedMode(type) + '">答案遮罩</button>';
 
     var nAns = countAnswered(type);
     var clrBtn = '<button class="btn' + (confirmPending[type] && nAns > 0 ? ' btn-confirm' : '') + '" id="clr-' + type + '"' + (nAns === 0 ? ' disabled' : '') + '>' +
@@ -314,13 +339,13 @@
             }
             return '<button class="' + cls + '" onclick="pickMcq(' + item._i + ',' + oi + ')">' + o + '</button>';
           }).join('');
-          var showExp = pick !== undefined || st.showAllExp;
-          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExp(item, pick, showExp, st.showAllExp) + '</article>';
+          var showExp = isMcqExpShown(item._i);
+          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(item._i, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp) + '</article>';
         }).join('') + '</div>';
       } else {
         bodyHtml = '<div class="q-list">' + list.map(function (item) {
           var draftRaw = st.drafts[item._i] || '';
-          var isShown = !st.mask || !!st.shown[item._i];
+          var isShown = isSubjShown(type, item._i);
           var cmp = isShown ? highlightOverlap(item.a, draftRaw) : { html: item.a, terms: [] };
           var hitBar = (isShown && draftRaw.trim())
             ? (cmp.terms.length
@@ -346,11 +371,11 @@
           }
           return '<button class="' + cls + '" onclick="pickMcq(' + st.idx + ',' + oi + ')">' + o + '</button>';
         }).join('');
-        var showExp = pick !== undefined || st.showAllExp;
-        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExp(item, pick, showExp, st.showAllExp);
+        var showExp = isMcqExpShown(st.idx);
+        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(st.idx, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp);
       } else {
         var draftRaw = st.drafts[st.idx] || '';
-        var isShown = !!st.shown[st.idx];
+        var isShown = isSubjShown(type, st.idx);
         var cmp = isShown ? highlightOverlap(item.a, draftRaw) : { html: item.a, terms: [] };
         var hitBar = (isShown && draftRaw.trim())
           ? (cmp.terms.length
@@ -373,9 +398,23 @@
       '</div>' + extraBtn + clrBtn + searchHtml + '</div>' + bodyHtml;
 
     var maskBtn = document.getElementById('mask-' + type);
-    if (maskBtn) maskBtn.onclick = function () { st.mask = !st.mask; st.shown = {}; renderQuizPane(type); };
+    if (maskBtn) maskBtn.onclick = function () {
+      if (st.mode === 'list') st.maskList = !st.maskList;
+      else st.maskSpeed = !st.maskSpeed;
+      st.shown = {};
+      renderQuizPane(type);
+    };
     var expBtn = document.getElementById('exp-' + type);
-    if (expBtn) expBtn.onclick = function () { st.showAllExp = !st.showAllExp; renderQuizPane(type); };
+    if (expBtn) expBtn.onclick = function () {
+      if (anyMcqExpOpen) {
+        st.showAllExp = false;
+        st.expState = {};
+      } else {
+        st.showAllExp = true;
+        st.expState = {};
+      }
+      renderQuizPane(type);
+    };
     var clr = document.getElementById('clr-' + type);
     if (clr) clr.onclick = function () { clearQuizAnswers(type); };
     var flt = document.getElementById('flt-' + type);
@@ -387,19 +426,30 @@
     };
   }
 
-  window.setQuizMode = function (type, mode) { state[type].mode = mode; renderQuizPane(type); };
+  window.setQuizMode = function (type, mode) {
+    state[type].mode = mode;
+    if (type !== 'mcq') state[type].shown = {};
+    renderQuizPane(type);
+  };
   window.stepSpeed = function (type, delta) { state[type].idx += delta; renderQuizPane(type); };
-  window.pickMcq = function (qIdx, optIdx) { state.mcq.picks[qIdx] = optIdx; confirmPending.mcq = false; renderQuizPane('mcq'); };
+  window.pickMcq = function (qIdx, optIdx) {
+    state.mcq.picks[qIdx] = optIdx;
+    state.mcq.expState[qIdx] = true;
+    confirmPending.mcq = false;
+    renderQuizPane('mcq');
+  };
+  window.toggleMcqExp = function (qIdx) {
+    state.mcq.expState[qIdx] = !isMcqExpShown(qIdx);
+    renderQuizPane('mcq');
+  };
   window.saveDraft = function (type, qIdx, val) { state[type].drafts[qIdx] = val; confirmPending[type] = false; refreshClearBtn(type); };
   window.toggleListAns = function (type, qIdx) {
-    var st = state[type];
-    if (!st.mask) st.mask = true;
-    st.shown[qIdx] = !st.shown[qIdx];
+    state[type].shown[qIdx] = !isSubjShown(type, qIdx);
     renderQuizPane(type);
   };
   window.toggleSpAns = function (type) {
-    var st = state[type];
-    st.shown[st.idx] = !st.shown[st.idx];
+    var idx = state[type].idx;
+    state[type].shown[idx] = !isSubjShown(type, idx);
     renderQuizPane(type);
   };
 
