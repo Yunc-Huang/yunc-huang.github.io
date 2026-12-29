@@ -2,7 +2,7 @@
   'use strict';
   var QUIZ = window.__KP_QUIZ__ || { mcq: [], term: [], qa: [], essay: [] };
   var LETTERS = ['A', 'B', 'C', 'D'];
-  var LABELS = { mcq: '选择题', term: '名词解释', qa: '问答题', essay: '论述题方向' };
+  var LABELS = { mcq: '选择题', term: '名词解释', qa: '问答题', essay: '论述题' };
   var state = {
     tab: 'kp',
     mcq:   { mode: 'list', idx: 0, showAllExp: false, picks: {}, expState: {}, q: '' },
@@ -12,6 +12,47 @@
   };
   var confirmTimers = {};
   var confirmPending = {};
+  var FROM_QUIZ_KEY = '__acl3_from_quiz__';
+  var RETURN_QUIZ_KEY = '__acl3_return_quiz__';
+  var WN_PREFIX = '__ACL3_KP_NAV__:';
+  var activeQuizBack = null;
+
+  function readNavBag() {
+    try {
+      if (typeof window.name === 'string' && window.name.indexOf(WN_PREFIX) === 0) {
+        return JSON.parse(window.name.slice(WN_PREFIX.length)) || {};
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function writeNavBag(mutator) {
+    try {
+      if (window.name && window.name.indexOf(WN_PREFIX) !== 0) return;
+      var bag = readNavBag();
+      mutator(bag);
+      window.name = WN_PREFIX + JSON.stringify(bag);
+    } catch (e) {}
+  }
+
+  function storeNavItem(key, obj) {
+    try { sessionStorage.setItem(key, JSON.stringify(obj)); } catch (e) {}
+    writeNavBag(function (bag) { bag[key] = obj; });
+  }
+
+  function loadNavItem(key) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    var bag = readNavBag();
+    return bag[key] || null;
+  }
+
+  function removeNavItem(key) {
+    try { sessionStorage.removeItem(key); } catch (e) {}
+    writeNavBag(function (bag) { delete bag[key]; });
+  }
 
   function countAnswered(type) {
     var st = state[type];
@@ -64,7 +105,10 @@
     state.tab = name;
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     document.querySelectorAll('.pane').forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + name); });
-    if (QUIZ[name]) renderQuizPane(name);
+    if (QUIZ[name]) {
+      clearQuizBackUi();
+      renderQuizPane(name);
+    }
   }
   window.switchTab = switchTab;
 
@@ -75,25 +119,294 @@
     });
   });
 
-  function jumpKp(id) {
+  function clearQuizBackUi() {
+    activeQuizBack = null;
+    document.querySelectorAll('.quiz-back-bar').forEach(function (n) { n.remove(); });
+    document.querySelectorAll('.top-quiz-back').forEach(function (n) { n.remove(); });
+    removeNavItem(FROM_QUIZ_KEY);
+  }
+
+  function saveCurrentLecSession() {
+    if (!CUR_LEC) return;
+    storeNavItem('__acl3_kp_state_L' + CUR_LEC + '__', {
+      mcq:   { picks: state.mcq.picks, expState: state.mcq.expState, showAllExp: state.mcq.showAllExp },
+      term:  { drafts: state.term.drafts, shown: state.term.shown, maskList: state.term.maskList, maskSpeed: state.term.maskSpeed },
+      qa:    { drafts: state.qa.drafts, shown: state.qa.shown, maskList: state.qa.maskList, maskSpeed: state.qa.maskSpeed },
+      essay: { drafts: state.essay.drafts, shown: state.essay.shown, maskList: state.essay.maskList, maskSpeed: state.essay.maskSpeed },
+      ts: Date.now()
+    });
+  }
+
+  function restoreCurrentLecSession() {
+    if (!CUR_LEC) return;
+    var saved = loadNavItem('__acl3_kp_state_L' + CUR_LEC + '__');
+    if (!saved || Date.now() - (saved.ts || 0) > 1800000) return;
+    if (saved.mcq) {
+      state.mcq.picks = saved.mcq.picks || {};
+      state.mcq.expState = saved.mcq.expState || {};
+      state.mcq.showAllExp = !!saved.mcq.showAllExp;
+    }
+    ['term', 'qa', 'essay'].forEach(function (t) {
+      if (!saved[t]) return;
+      state[t].drafts = saved[t].drafts || {};
+      state[t].shown = saved[t].shown || {};
+      if (typeof saved[t].maskList === 'boolean') state[t].maskList = saved[t].maskList;
+      if (typeof saved[t].maskSpeed === 'boolean') state[t].maskSpeed = saved[t].maskSpeed;
+    });
+  }
+
+  function returnToQuiz(info) {
+    if (!info) return;
+    clearQuizBackUi();
+    if (!info.fromLec || info.fromLec === CUR_LEC) {
+      focusQuizItem(info.fromTab, info.fromMode, info.fromIdx);
+      return;
+    }
+    storeNavItem(RETURN_QUIZ_KEY, {
+      targetLec: info.fromLec,
+      tab: info.fromTab,
+      mode: info.fromMode,
+      idx: info.fromIdx,
+      ts: Date.now()
+    });
+    location.href = info.fromUrl || ('../lec' + info.fromLec + '-kp/index.html');
+  }
+
+  function waitGateReady(fn) {
+    var tries = 0;
+    function tick() {
+      if (document.getElementById('__gate_hide__') && tries < 40) {
+        tries++;
+        setTimeout(tick, 40);
+        return;
+      }
+      requestAnimationFrame(fn);
+    }
+    tick();
+  }
+
+  function focusQuizItem(tab, mode, idx) {
+    if (!QUIZ[tab]) return;
+    state[tab].mode = mode === 'speed' ? 'speed' : 'list';
+    if (typeof idx === 'number' && idx >= 0) state[tab].idx = idx;
+    switchTab(tab);
+    waitGateReady(function () {
+      var target = state[tab].mode === 'speed'
+        ? document.querySelector('#pane-' + tab + ' .sp-stage')
+        : document.querySelector('#pane-' + tab + ' .q-row[data-qidx="' + idx + '"]');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.classList.add('q-flash');
+        setTimeout(function () { target.classList.remove('q-flash'); }, 1500);
+      }
+    });
+  }
+
+  function mountQuizBackUi(kpEl, info) {
+    clearQuizBackUi();
+    if (!info) return;
+    activeQuizBack = info;
+    var isCross = info.fromLec && info.fromLec !== CUR_LEC;
+    var fromTag = (isCross ? ('第 ' + info.fromLec + ' 讲 · ') : '本讲 · ') + (info.fromLabel || '原题');
+    var shortQ = info.fromTitle ? ('「' + (info.fromTitle.length > 24 ? info.fromTitle.slice(0, 24) + '…' : info.fromTitle) + '」') : '';
+
+    if (kpEl) {
+      var det = kpEl.querySelector('.kp-det');
+      if (det) {
+        var bar = document.createElement('div');
+        bar.className = 'quiz-back-bar';
+        bar.innerHTML =
+          '<span class="qbb-txt">来自 <b>' + escHtml(fromTag) + '</b> ' + escHtml(shortQ) + '</span>' +
+          '<span class="qbb-acts">' +
+            '<button type="button" class="quiz-back-btn">↩ 返回原题</button>' +
+            '<button type="button" class="quiz-back-x" title="关闭提示" aria-label="关闭提示">×</button>' +
+          '</span>';
+        bar.querySelector('.quiz-back-btn').onclick = function (ev) {
+          ev.stopPropagation();
+          returnToQuiz(info);
+        };
+        bar.querySelector('.quiz-back-x').onclick = function (ev) {
+          ev.stopPropagation();
+          clearQuizBackUi();
+        };
+        var bodyEl = det.querySelector('.kp-body');
+        if (bodyEl) det.insertBefore(bar, bodyEl);
+        else det.appendChild(bar);
+      }
+    }
+
+    var topbar = document.querySelector('.topbar');
+    if (topbar) {
+      var topBtn = document.createElement('button');
+      topBtn.type = 'button';
+      topBtn.className = 'top-quiz-back';
+      topBtn.textContent = '↩ 返回' + (isCross ? ('第' + info.fromLec + '讲原题') : '原题');
+      topBtn.title = '返回 ' + fromTag + shortQ;
+      topBtn.onclick = function () { returnToQuiz(info); };
+      var sp = topbar.querySelector('.sp');
+      if (sp) topbar.insertBefore(topBtn, sp.nextSibling);
+      else topbar.appendChild(topBtn);
+    }
+  }
+
+  function jumpKp(id, backInfo) {
     switchTab('kp');
     var el = document.getElementById(id);
     if (el) {
       var d = el.querySelector('.kp-det');
       if (d) d.open = true;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      el.classList.add('flash');
-      setTimeout(function () { el.classList.remove('flash'); }, 1200);
+      if (backInfo) mountQuizBackUi(el, backInfo);
+      waitGateReady(function () {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('flash');
+        setTimeout(function () { el.classList.remove('flash'); }, 1200);
+      });
     }
   }
   window.jumpKp = jumpKp;
 
-  function renderRefLink(ref) {
-    if (!ref) return '';
-    var m = ref.match(/(\d+)/);
-    if (!m) return '<span class="q-ref">' + escHtml(ref) + '</span>';
-    return '<a class="q-ref-link" href="#kp' + m[1] + '" onclick="event.stopPropagation();event.preventDefault();jumpKp(\'kp' + m[1] + '\')" title="跳转到对应知识点">' + escHtml(ref) + ' ↗</a>';
+  var CN_LEC = { '一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,
+    '十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22 };
+
+  function parseLecNum(raw) {
+    if (!raw) return null;
+    return /^\d+$/.test(raw) ? Number(raw) : (CN_LEC[raw] || null);
   }
+
+  function detectCurLec() {
+    var m = (location.pathname || '').match(/lec(\d+)-kp/i);
+    if (m) return Number(m[1]);
+    var k = document.querySelector('.side-kicker');
+    if (k) {
+      var km = (k.textContent || '').match(/第([一二三四五六七八九十]+|\d+)讲/);
+      if (km) return parseLecNum(km[1]);
+    }
+    return null;
+  }
+  var CUR_LEC = detectCurLec();
+
+  function lookupKp(lecNum, kpNum) {
+    var idx = window.__KP_INDEX__;
+    var targetLec = lecNum || CUR_LEC;
+    if (!idx || !targetLec) return null;
+    var lObj = idx[String(targetLec)];
+    if (!lObj || !lObj.kps) return null;
+    var kObj = lObj.kps[String(Number(kpNum))];
+    if (!kObj) return null;
+    return { lecTitle: lObj.title, short: kObj.short, full: kObj.full };
+  }
+
+  function expandNumSpec(spec) {
+    var out = [];
+    var segs = spec.split(/[、,，]\s*/);
+    segs.forEach(function (seg) {
+      seg = seg.trim();
+      if (!seg) return;
+      var rm = seg.match(/^(\d+)\s*[–-]\s*(\d+)$/);
+      if (rm) {
+        var a = Number(rm[1]), b = Number(rm[2]);
+        if (b >= a && b - a <= 20) {
+          for (var n = a; n <= b; n++) out.push(n);
+          return;
+        }
+      }
+      var m1 = seg.match(/^(\d+)/);
+      if (m1) out.push(Number(m1[1]));
+    });
+    return out;
+  }
+
+  function parseRefItems(ref) {
+    if (!ref) return [];
+    var items = [];
+    var seen = {};
+    var re = /(?:(本讲)|第\s*([一二三四五六七八九十]+|\d+)\s*讲)?\s*知识点\s*(\d+(?:-\(\d+\))?(?:[、,，–-]\s*\d+(?:-\(\d+\))?)*)/g;
+    var m;
+    while ((m = re.exec(ref)) !== null) {
+      var lecNum = parseLecNum(m[2]);
+      if (lecNum === CUR_LEC) lecNum = null;
+      var nums = expandNumSpec(m[3]);
+      nums.forEach(function (kpNum) {
+        var key = (lecNum || 'local') + ':' + kpNum;
+        if (seen[key]) return;
+        seen[key] = true;
+        items.push({ lec: lecNum, kp: kpNum, meta: lookupKp(lecNum, kpNum) });
+      });
+    }
+    return items;
+  }
+
+  function makeKpAnchor(label, lecNum, kpNum, cls) {
+    var c = cls || 'kp-inline-link';
+    var info = lookupKp(lecNum, kpNum);
+    var tip = info
+      ? ((lecNum ? '第 ' + lecNum + ' 讲《' + info.lecTitle + '》' : '本讲') + ' 知识点 ' + String(kpNum).padStart(2, '0') + '：' + info.full)
+      : (lecNum ? '跳转到第 ' + lecNum + ' 讲知识点 ' + kpNum : '跳转到本讲知识点 ' + kpNum);
+    var showText = info ? (label + '（' + info.short + '）') : label;
+    if (lecNum) {
+      return '<a class="' + c + '" data-target-lec="' + lecNum + '" data-target-kp="' + kpNum + '" href="../lec' + lecNum + '-kp/index.html#kp' + kpNum + '" title="' + escAttr(tip) + '">' + escHtml(showText) + ' ↗</a>';
+    }
+    return '<a class="' + c + '" data-target-kp="' + kpNum + '" href="#kp' + kpNum + '" title="' + escAttr(tip) + '">' + escHtml(showText) + ' ↗</a>';
+  }
+
+  function linkifyKpRefs(text, cls) {
+    var safe = escHtml(text);
+    var re = /(?:(本讲)|第\s*([一二三四五六七八九十]+|\d+)\s*讲)?\s*知识点\s*(\d+(?:-\(\d+\))?(?:[、,，–-]\s*\d+(?:-\(\d+\))?)*)/g;
+    var out = safe.replace(re, function (full, localPrefix, lecRaw, numsStr) {
+      var lecNum = parseLecNum(lecRaw);
+      if (lecNum === CUR_LEC) lecNum = null;
+      var nums = expandNumSpec(numsStr);
+      if (!nums.length) return full;
+      var locPrefix = lecNum ? ('第 ' + lecNum + ' 讲 ') : '本讲 ';
+      return nums.map(function (kpNum, idx) {
+        var lbl = (idx === 0 ? locPrefix : '') + '知识点 ' + kpNum;
+        return makeKpAnchor(lbl, lecNum, kpNum, cls);
+      }).join('、');
+    });
+    out = out.replace(/(^|[^<a-zA-Z0-9"'>])第\s*(\d+|[一二三四五六七八九十]+)\s*讲(?!\s*知识点)(?![^<]*<\/a>)/g, function (full, lead, lecRaw) {
+      var lecNum = parseLecNum(lecRaw);
+      if (!lecNum) return full;
+      var lObj = window.__KP_INDEX__ && window.__KP_INDEX__[String(lecNum)];
+      var tip = lObj ? ('第 ' + lecNum + ' 讲：' + lObj.title) : ('跳转到第 ' + lecNum + ' 讲知识点页');
+      return lead + '<a class="' + (cls || 'kp-inline-link') + '" href="../lec' + lecNum + '-kp/index.html" title="' + escAttr(tip) + '">第 ' + lecNum + ' 讲 ↗</a>';
+    });
+    return out;
+  }
+
+  // 独立一行渲染带知识点名称的可点芯片（本讲淡青绿、跨讲淡灰蓝；超 5 条自动提供展开钮）
+  function renderRefBar(ref) {
+    if (!ref) return '';
+    var items = parseRefItems(ref);
+    if (!items.length) return '<div class="q-refs-bar"><span class="q-refs-lbl">关联考点</span><span class="q-ref">' + escHtml(ref) + '</span></div>';
+    var COLLAPSE_AT = 5;
+    var hasExtra = items.length > COLLAPSE_AT;
+    var chips = items.map(function (it, idx) {
+      var isCross = !!it.lec;
+      var loc = isCross ? ('第' + it.lec + '讲 · ' + String(it.kp).padStart(2, '0')) : ('本讲 · ' + String(it.kp).padStart(2, '0'));
+      var shortTi = it.meta ? it.meta.short : ('知识点 ' + it.kp);
+      var tip = it.meta
+        ? ((isCross ? '第 ' + it.lec + ' 讲《' + it.meta.lecTitle + '》' : '本讲') + ' 知识点 ' + String(it.kp).padStart(2, '0') + '：' + it.meta.full)
+        : (loc + ' 知识点');
+      var cls = 'ref-chip' + (isCross ? ' is-cross' : '') + (idx >= COLLAPSE_AT ? ' is-extra' : '');
+      var inner = '<span class="rc-loc">' + escHtml(loc) + '</span><span class="rc-sep">|</span><span class="rc-ti">' + escHtml(shortTi) + '</span><span>↗</span>';
+      if (isCross) {
+        return '<a class="' + cls + '" data-target-lec="' + it.lec + '" data-target-kp="' + it.kp + '" href="../lec' + it.lec + '-kp/index.html#kp' + it.kp + '" title="' + escAttr(tip) + '">' + inner + '</a>';
+      }
+      return '<a class="' + cls + '" data-target-kp="' + it.kp + '" href="#kp' + it.kp + '" title="' + escAttr(tip) + '">' + inner + '</a>';
+    }).join('');
+    var moreBtn = hasExtra
+      ? '<button type="button" class="ref-more-btn" onclick="toggleRefBar(this)" data-extra="' + (items.length - COLLAPSE_AT) + '">+ 展开其余 ' + (items.length - COLLAPSE_AT) + ' 条考点</button>'
+      : '';
+    return '<div class="q-refs-bar' + (hasExtra ? ' is-collapsed' : '') + '"><span class="q-refs-lbl">关联考点</span>' + chips + moreBtn + '</div>';
+  }
+
+  window.toggleRefBar = function (btn) {
+    var bar = btn.closest('.q-refs-bar');
+    if (!bar) return;
+    var collapsed = bar.classList.toggle('is-collapsed');
+    var extra = btn.getAttribute('data-extra') || '';
+    btn.textContent = collapsed ? ('+ 展开其余 ' + extra + ' 条考点') : '收起部分考点';
+  };
 
   var STOP_CH = new Set('的了是在与和为而之以于其也等将把被对从由至有及或但并且一不这那所则即就都又更很可要能会应须如若因故各其此该'.split(''));
   function highlightOverlap(answerHtml, userText) {
@@ -159,7 +472,49 @@
   }
 
   document.addEventListener('click', function (e) {
-    var srcLink = e.target.closest && e.target.closest('a.src-go');
+    // 捕获答题区内的考点跳转链接（本讲 & 跨讲），记录来源以支持一键回跳原题
+    var kpLink = e.target.closest && e.target.closest('a.ref-chip, a.kp-inline-link, a.q-ref-link');
+    if (kpLink) {
+      var qHost = kpLink.closest('.q-row, .sp-stage');
+      var paneEl = kpLink.closest('.pane');
+      var fromTab = paneEl && paneEl.id && paneEl.id.indexOf('pane-') === 0 ? paneEl.id.slice(5) : null;
+      var targetKp = kpLink.getAttribute('data-target-kp');
+      var targetLecRaw = kpLink.getAttribute('data-target-lec');
+      var targetLec = targetLecRaw ? Number(targetLecRaw) : null;
+
+      var backInfo = null;
+      if (qHost && fromTab && QUIZ[fromTab]) {
+        var qIdx = Number(qHost.getAttribute('data-qidx'));
+        var qTitleEl = qHost.querySelector('h3');
+        var qNumEl = qHost.querySelector('.q-num');
+        backInfo = {
+          fromLec: CUR_LEC,
+          fromTab: fromTab,
+          fromMode: state[fromTab].mode,
+          fromIdx: isNaN(qIdx) ? 0 : qIdx,
+          fromLabel: qNumEl ? qNumEl.textContent.trim() : (LABELS[fromTab] || fromTab),
+          fromTitle: qTitleEl ? qTitleEl.textContent.trim() : '',
+          fromUrl: location.href.split('#')[0],
+          targetLec: targetLec || CUR_LEC,
+          targetKp: targetKp ? Number(targetKp) : null,
+          ts: Date.now()
+        };
+      }
+
+      if (!targetLec && targetKp) {
+        e.preventDefault();
+        e.stopPropagation();
+        jumpKp('kp' + targetKp, backInfo);
+        return;
+      }
+      if (targetLec && backInfo) {
+        saveCurrentLecSession();
+        storeNavItem(FROM_QUIZ_KEY, backInfo);
+        return;
+      }
+    }
+
+    var srcLink = e.target.closest && e.target.closest('a.src-go, p.sub-src a');
     if (srcLink) {
       var unit = srcLink.closest('.kp-unit');
       if (unit && unit.id) {
@@ -200,39 +555,6 @@
     });
   }
 
-  var CN_LEC = { '一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,
-    '十一':11,'十二':12,'十三':13,'十四':14,'十五':15,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22 };
-
-  function makeKpAnchor(label, lecNum, kpNum) {
-    if (lecNum) {
-      return '<a class="kp-inline-link" href="../lec' + lecNum + '-kp/index.html#kp' + kpNum + '" title="跳转到第 ' + lecNum + ' 讲知识点 ' + kpNum + '">' + label + ' ↗</a>';
-    }
-    return '<a class="kp-inline-link" href="#kp' + kpNum + '" onclick="event.stopPropagation();event.preventDefault();jumpKp(\'kp' + kpNum + '\')" title="跳转到本讲知识点 ' + kpNum + '">' + label + ' ↗</a>';
-  }
-
-  function linkifyKpRefs(text) {
-    var safe = escHtml(text);
-    var re = /(?:(本讲)|第\s*([一二三四五六七八九十]+|\d+)\s*讲)?\s*知识点\s*(\d+(?:-\(\d+\))?(?:[、,，]\s*\d+(?:-\(\d+\))?)*)/g;
-    return safe.replace(re, function (full, localPrefix, lecRaw, numsStr) {
-      var lecNum = null;
-      if (lecRaw) {
-        lecNum = /^\d+$/.test(lecRaw) ? Number(lecRaw) : (CN_LEC[lecRaw] || null);
-      }
-      var parts = numsStr.split(/([、,，]\s*)/);
-      if (parts.length === 1) {
-        var m1 = numsStr.match(/^(\d+)/);
-        return m1 ? makeKpAnchor(full, lecNum, m1[1]) : full;
-      }
-      var prefix = full.slice(0, full.length - numsStr.length);
-      var linkedNums = parts.map(function (seg) {
-        if (/^[、,，]\s*$/.test(seg)) return seg;
-        var m = seg.match(/^(\d+)/);
-        return m ? makeKpAnchor(seg, lecNum, m[1]) : seg;
-      }).join('');
-      return prefix + linkedNums;
-    });
-  }
-
   function renderMcqExp(item, pick, showExp, showAllExp) {
     if (!showExp) return '<div class="mcq-exp"></div>';
     var ansL = LETTERS[item.ans];
@@ -251,7 +573,7 @@
     }
     var roe = optExps[item.ans];
     blocks.push(
-      '<div class="mcq-exp-box"><b>正确答案：' + ansL + '</b>' + item.exp +
+      '<div class="mcq-exp-box"><b>正确答案：' + ansL + '</b>' + linkifyKpRefs(item.exp) +
       (roe && roe.kb ? '<div class="mcq-kb"><em>核心知识</em>' + linkifyKpRefs(roe.kb) + '</div>' : '') + '</div>'
     );
     var others = [];
@@ -274,6 +596,13 @@
       );
     }
     return '<div class="mcq-exp show">' + blocks.join('') + '</div>';
+  }
+
+  function renderMetaBadges(item) {
+    var html = '';
+    if (item.cross) html += '<span class="cross-badge">跨讲综合</span>';
+    if (item.isNew) html += '<span class="new-badge">新增题</span>';
+    return html;
   }
 
   function isMaskedMode(type) {
@@ -340,7 +669,7 @@
             return '<button class="' + cls + '" onclick="pickMcq(' + item._i + ',' + oi + ')">' + o + '</button>';
           }).join('');
           var showExp = isMcqExpShown(item._i);
-          return '<article class="q-row"><div class="q-meta"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(item._i, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp) + '</article>';
+          return '<article class="q-row" data-qidx="' + item._i + '"><div class="q-meta"><span class="q-meta-l"><span class="q-num">第 ' + (item._i + 1) + ' 题</span>' + renderMetaBadges(item) + '</span></div><h3>' + item.q + '</h3>' + renderRefBar(item.ref) + '<div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(item._i, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp) + '</article>';
         }).join('') + '</div>';
       } else {
         bodyHtml = '<div class="q-list">' + list.map(function (item) {
@@ -352,7 +681,7 @@
                 ? '<div class="hit-bar">命中 ' + cmp.terms.length + ' 处重合词：' + escHtml(cmp.terms.join('、')) + '</div>'
                 : '<div class="hit-bar" style="color:var(--sub);background:#f1f3f5">暂无明显重合关键词，可对照标准答案核对要点</div>')
             : '';
-          return '<article class="q-row"><div class="q-meta"><span class="q-num">' + LABELS[type] + ' · ' + String(item._i + 1).padStart(2, '0') + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><textarea class="ans-input" placeholder="在此输入作答，点击下方“显示答案并比对”即可高亮重合字词…" oninput="saveDraft(\'' + type + '\',' + item._i + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" onclick="toggleListAns(\'' + type + '\',' + item._i + ')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="q-ans" style="' + (isShown ? '' : 'display:none') + '">' + cmp.html + '</div></article>';
+          return '<article class="q-row" data-qidx="' + item._i + '"><div class="q-meta"><span class="q-meta-l"><span class="q-num">' + LABELS[type] + ' · ' + String(item._i + 1).padStart(2, '0') + '</span>' + renderMetaBadges(item) + '</span></div><h3>' + item.q + '</h3>' + renderRefBar(item.ref) + '<textarea class="ans-input" placeholder="在此输入作答，点击下方“显示答案并比对”即可高亮重合字词…" oninput="saveDraft(\'' + type + '\',' + item._i + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" onclick="toggleListAns(\'' + type + '\',' + item._i + ')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="q-ans" style="' + (isShown ? '' : 'display:none') + '">' + cmp.html + '</div></article>';
         }).join('') + '</div>';
       }
     } else {
@@ -372,7 +701,7 @@
           return '<button class="' + cls + '" onclick="pickMcq(' + st.idx + ',' + oi + ')">' + o + '</button>';
         }).join('');
         var showExp = isMcqExpShown(st.idx);
-        stageInner = '<div class="q-meta"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(st.idx, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp);
+        stageInner = '<div class="q-meta"><span class="q-meta-l"><span class="q-num">选择题 · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderMetaBadges(item) + '</span></div><h3>' + item.q + '</h3>' + renderRefBar(item.ref) + '<div class="mcq-opts">' + opts + '</div>' + renderMcqExpCtrl(st.idx, pick, showExp) + renderMcqExp(item, pick, showExp, st.showAllExp);
       } else {
         var draftRaw = st.drafts[st.idx] || '';
         var isShown = isSubjShown(type, st.idx);
@@ -382,12 +711,12 @@
               ? '<div class="hit-bar">命中 ' + cmp.terms.length + ' 处重合词：' + escHtml(cmp.terms.join('、')) + '</div>'
               : '<div class="hit-bar" style="color:var(--sub);background:#f1f3f5">暂无明显重合关键词，可对照标准答案核对要点</div>')
           : '';
-        stageInner = '<div class="q-meta"><span class="q-num">' + LABELS[type] + ' · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderRefLink(item.ref) + '</div><h3>' + item.q + '</h3><textarea class="ans-input" placeholder="先默写作答，再点击“显示答案并比对”查看重合字词…" oninput="saveDraft(\'' + type + '\',' + st.idx + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" aria-pressed="' + isShown + '" onclick="toggleSpAns(\'' + type + '\')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="sp-ans ' + (isShown ? '' : 'hid') + '" id="spAns-' + type + '" onclick="toggleSpAns(\'' + type + '\')">' + cmp.html + '</div>';
+        stageInner = '<div class="q-meta"><span class="q-meta-l"><span class="q-num">' + LABELS[type] + ' · ' + (st.idx + 1) + ' / ' + total + '</span>' + renderMetaBadges(item) + '</span></div><h3>' + item.q + '</h3>' + renderRefBar(item.ref) + '<textarea class="ans-input" placeholder="先默写作答，再点击“显示答案并比对”查看重合字词…" oninput="saveDraft(\'' + type + '\',' + st.idx + ',this.value)">' + escHtml(draftRaw) + '</textarea><div class="sp-actions"><button type="button" class="btn" aria-pressed="' + isShown + '" onclick="toggleSpAns(\'' + type + '\')">' + (isShown ? '隐藏答案' : '显示答案并比对') + '</button></div>' + hitBar + '<div class="sp-ans ' + (isShown ? '' : 'hid') + '" id="spAns-' + type + '" onclick="toggleSpAns(\'' + type + '\')">' + cmp.html + '</div>';
       }
       var navTip = type === 'mcq' ? '支持键盘 1–4 选选项 · ← / → 切题' : '支持键盘 空格 显隐答案 · ← / → 切题';
       bodyHtml = '<div class="speed-box">' +
         '<div class="sp-top"><span>第 ' + (st.idx + 1) + ' / ' + total + ' 题</span><div class="sp-prog"><div class="sp-fill" style="width:' + pct + '%"></div></div><span>' + pct + '%</span></div>' +
-        '<div class="sp-stage">' + stageInner + '</div>' +
+        '<div class="sp-stage" data-qidx="' + st.idx + '">' + stageInner + '</div>' +
         '<div class="sp-nav"><button type="button" onclick="stepSpeed(\'' + type + '\',-1)">← 上一题</button><span class="tip">' + navTip + '</span><button type="button" onclick="stepSpeed(\'' + type + '\',1)">下一题 →</button></div>' +
         '</div>';
     }
@@ -476,7 +805,28 @@
     totop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
   }
 
-  if (/^#kp\d+$/.test(location.hash)) {
-    jumpKp(location.hash.slice(1));
-  }
+  // 初始化：优先检查跨讲返回原题、跨讲由答题跳入考点、以及常规 #kpN 锚点
+  restoreCurrentLecSession();
+  (function initNavigationState() {
+    // 1. 从他讲考点点「返回原题」回到本讲
+    var ret = loadNavItem(RETURN_QUIZ_KEY);
+    if (ret && ret.targetLec === CUR_LEC && Date.now() - (ret.ts || 0) < 1800000) {
+      removeNavItem(RETURN_QUIZ_KEY);
+      focusQuizItem(ret.tab, ret.mode, ret.idx);
+      return;
+    }
+
+    // 2. 由他讲答题页点跨讲考点跳入本讲
+    var crossBack = null;
+    var from = loadNavItem(FROM_QUIZ_KEY);
+    if (from && from.targetLec === CUR_LEC && Date.now() - (from.ts || 0) < 1800000) {
+      crossBack = from;
+    }
+
+    if (/^#kp\d+$/.test(location.hash)) {
+      jumpKp(location.hash.slice(1), crossBack);
+    } else if (crossBack && crossBack.targetKp) {
+      jumpKp('kp' + crossBack.targetKp, crossBack);
+    }
+  })();
 })();
