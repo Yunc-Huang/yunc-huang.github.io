@@ -156,7 +156,7 @@ body.cloze-ov .ov-flow strong.rev{color:var(--ok-d);background:var(--ok-l);borde
 /* ── 分题型列表模式 ── */
 .q-list{max-width:880px}
 .q-row{padding:20px 16px;border-bottom:1px solid var(--line);border-radius:6px;transition:background .12s}
-.q-row:hover{background:rgba(69,97,122,.038)}
+.q-row:hover{background:rgba(255,255,255,.34)}
 .q-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:7px;font-family:var(--sans)}
 .q-meta-l{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .q-num{font-size:12px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums}
