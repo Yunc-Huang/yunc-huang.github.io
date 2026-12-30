@@ -188,6 +188,7 @@
       idx: info.fromIdx,
       ts: Date.now()
     });
+    startNavProgress();
     location.href = info.fromUrl || ('../lec' + info.fromLec + '-kp/index.html');
   }
 
@@ -838,6 +839,86 @@
       try { new ResizeObserver(syncStickyMetrics).observe(tbObs); } catch (e) {}
     }
   }
+
+  var navProgEl = null;
+  var navProgTimer = null;
+  function startNavProgress() {
+    if (!document.body) return;
+    if (!navProgEl) {
+      navProgEl = document.createElement('div');
+      navProgEl.className = 'nav-prog';
+      document.body.appendChild(navProgEl);
+    }
+    navProgEl.classList.remove('on');
+    void navProgEl.offsetWidth;
+    navProgEl.classList.add('on');
+    clearTimeout(navProgTimer);
+    navProgTimer = setTimeout(stopNavProgress, 12000);
+  }
+  function stopNavProgress() {
+    clearTimeout(navProgTimer);
+    if (navProgEl) navProgEl.classList.remove('on');
+  }
+  window.addEventListener('pageshow', stopNavProgress);
+
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (a) {
+      var href = (a.getAttribute('href') || '').trim();
+      if (href && href[0] !== '#' && !/^(?:javascript|mailto|tel):/i.test(href) && a.target !== '_blank') {
+        startNavProgress();
+      }
+      return;
+    }
+    var btn = e.target.closest && e.target.closest('.topbar button[onclick]');
+    if (btn && /location\.href\s*=/.test(btn.getAttribute('onclick') || '')) {
+      startNavProgress();
+    }
+  }, true);
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('lecsel') && e.target.value) {
+      startNavProgress();
+    }
+  }, true);
+
+  (function initIdlePrefetch() {
+    if (location.protocol === 'file:' || !CUR_LEC) return;
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && (conn.saveData || /^(?:slow-2g|2g)$/.test(conn.effectiveType || ''))) return;
+    var run = function () {
+      var urls = [];
+      if (CUR_LEC < 22) urls.push('../lec' + (CUR_LEC + 1) + '-kp/index.html');
+      var trLecs = { 1:1, 2:1, 3:1, 4:1, 5:1, 22:1 };
+      urls.push('../lec' + CUR_LEC + (trLecs[CUR_LEC] ? '-transcript' : '-note') + '/index.html');
+      try {
+        if (window.HTMLScriptElement && typeof HTMLScriptElement.supports === 'function' && HTMLScriptElement.supports('speculationrules')) {
+          var s = document.createElement('script');
+          s.type = 'speculationrules';
+          s.textContent = JSON.stringify({
+            prefetch: [
+              { source: 'list', urls: urls, eagerness: 'eager' },
+              { source: 'document', where: { href_matches: '../lec*' }, eagerness: 'moderate' }
+            ]
+          });
+          document.head.appendChild(s);
+          return;
+        }
+      } catch (e) {}
+      urls.forEach(function (u) {
+        var l = document.createElement('link');
+        l.rel = 'prefetch';
+        l.as = 'document';
+        l.href = u;
+        document.head.appendChild(l);
+      });
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(run, { timeout: 2000 });
+    } else {
+      setTimeout(run, 1200);
+    }
+  })();
 
   // 初始化：优先检查跨讲返回原题、跨讲由答题跳入考点、以及常规 #kpN 锚点
   restoreCurrentLecSession();

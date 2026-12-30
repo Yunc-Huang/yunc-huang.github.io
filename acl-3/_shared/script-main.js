@@ -526,4 +526,92 @@
       window.addEventListener('load', jumpToTarget, { once: true });
     }
   })();
+
+  /* ── 全屏切页顶部 2.5px 进度条 + 相邻讲次空闲静默预取（零缓存风险） ── */
+  (function initNavProgressAndPrefetch() {
+    var bar = null, timer = null;
+    function startProg() {
+      if (!document.body) return;
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'nav-prog';
+        document.body.appendChild(bar);
+      }
+      bar.classList.remove('on');
+      void bar.offsetWidth;
+      bar.classList.add('on');
+      clearTimeout(timer);
+      timer = setTimeout(stopProg, 12000);
+    }
+    function stopProg() {
+      clearTimeout(timer);
+      if (bar) bar.classList.remove('on');
+    }
+    window.addEventListener('pageshow', stopProg);
+
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (a) {
+        var href = (a.getAttribute('href') || '').trim();
+        if (href && href[0] !== '#' && !/^(?:javascript|mailto|tel):/i.test(href) && a.target !== '_blank') {
+          startProg();
+        }
+        return;
+      }
+      var btn = e.target.closest && e.target.closest('.topbar button, .src-origin-bar .back-link');
+      if (!btn) return;
+      var oc = btn.getAttribute('onclick') || '';
+      if (btn.classList.contains('back-link') || btn.classList.contains('back-kp-btn') || /location\.href\s*=/.test(oc)) {
+        startProg();
+      }
+    }, true);
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains('lecsel') && e.target.value) {
+        startProg();
+      }
+    }, true);
+
+    if (location.protocol === 'file:') return;
+    var pm = (location.pathname || '').match(/\/lec(\d+)-(note|transcript)(?:\/|$)/i);
+    if (!pm) return;
+    var curLec = Number(pm[1]), curKind = pm[2].toLowerCase();
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && (conn.saveData || /^(?:slow-2g|2g)$/.test(conn.effectiveType || ''))) return;
+
+    var runPrefetch = function () {
+      var urls = ['../lec' + curLec + '-kp/index.html'];
+      if (curKind === 'note' && curLec < 22) urls.push('../lec' + (curLec + 1) + '-note/index.html');
+      else if (curKind === 'transcript') {
+        var nextTr = curLec < 5 ? curLec + 1 : (curLec === 5 ? 22 : null);
+        if (nextTr) urls.push('../lec' + nextTr + '-transcript/index.html');
+      }
+      try {
+        if (window.HTMLScriptElement && typeof HTMLScriptElement.supports === 'function' && HTMLScriptElement.supports('speculationrules')) {
+          var s = document.createElement('script');
+          s.type = 'speculationrules';
+          s.textContent = JSON.stringify({
+            prefetch: [
+              { source: 'list', urls: urls, eagerness: 'eager' },
+              { source: 'document', where: { href_matches: '../lec*' }, eagerness: 'moderate' }
+            ]
+          });
+          document.head.appendChild(s);
+          return;
+        }
+      } catch (e) {}
+      urls.forEach(function (u) {
+        var l = document.createElement('link');
+        l.rel = 'prefetch';
+        l.as = 'document';
+        l.href = u;
+        document.head.appendChild(l);
+      });
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(runPrefetch, { timeout: 2000 });
+    } else {
+      setTimeout(runPrefetch, 1200);
+    }
+  })();
 })();
