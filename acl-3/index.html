@@ -21,6 +21,8 @@
   .err{color:#cf222e;font-size:12.5px;margin-top:10px;min-height:16px;text-align:center}
   .remember{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;color:#656d76}
   .remember input{width:auto}
+  @view-transition{navigation:auto}
+  html{background:#f6f7f9}
   body{visibility:hidden}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
@@ -74,9 +76,9 @@
   }
   function reveal(html){
     function put(){
-      var hideStyle='<style id="__gate_hide__">html{visibility:hidden}</style>';
+      var hideStyle='<style id="__gate_hide__">html{background:#f6f7f9}body{visibility:hidden}</style>';
       var patched=html;
-      var pwaMeta='<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="./_shared/icon-192.png">';
+      var pwaMeta='<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="./_shared/icon-192.png"><style>@view-transition{navigation:auto}html{background:#f6f7f9}</style>';
       if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, pwaMeta+'</head>');
       if(/<link[^>]*rel=["']stylesheet["']/i.test(patched)){
         if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, hideStyle+'</head>');
@@ -156,7 +158,7 @@
       } else { clearRemember(); showGate(); }
     }catch(e){ showGate(); }
   }
-  if(document.readyState === 'loading'){ window.addEventListener('load', tryRemember); } else { tryRemember(); }
+  tryRemember();
   gate.addEventListener('submit', function(ev){
     ev.preventDefault();
     err.textContent='';
