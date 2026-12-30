@@ -101,6 +101,15 @@
   function escAttr(s) { return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   function escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
+  function syncStickyMetrics() {
+    var tb = document.querySelector('.topbar');
+    var th = tb ? Math.ceil(tb.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--topbar-h', th + 'px');
+    var bar = document.querySelector('.pane.on .bar');
+    var bh = bar ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--bar-h', bh + 'px');
+  }
+
   function switchTab(name) {
     state.tab = name;
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
@@ -109,6 +118,7 @@
       clearQuizBackUi();
       renderQuizPane(name);
     }
+    syncStickyMetrics();
   }
   window.switchTab = switchTab;
 
@@ -124,6 +134,7 @@
     document.querySelectorAll('.quiz-back-bar').forEach(function (n) { n.remove(); });
     document.querySelectorAll('.top-quiz-back').forEach(function (n) { n.remove(); });
     removeNavItem(FROM_QUIZ_KEY);
+    requestAnimationFrame(syncStickyMetrics);
   }
 
   function saveCurrentLecSession() {
@@ -246,6 +257,7 @@
       var sp = topbar.querySelector('.sp');
       if (sp) topbar.insertBefore(topBtn, sp.nextSibling);
       else topbar.appendChild(topBtn);
+      requestAnimationFrame(syncStickyMetrics);
     }
   }
 
@@ -803,6 +815,16 @@
   if (totop) {
     window.addEventListener('scroll', function () { totop.classList.toggle('show', window.scrollY > 500); }, { passive: true });
     totop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
+
+  syncStickyMetrics();
+  window.addEventListener('resize', syncStickyMetrics, { passive: true });
+  window.addEventListener('load', syncStickyMetrics, { once: true });
+  if (typeof ResizeObserver === 'function') {
+    var tbObs = document.querySelector('.topbar');
+    if (tbObs) {
+      try { new ResizeObserver(syncStickyMetrics).observe(tbObs); } catch (e) {}
+    }
   }
 
   // 初始化：优先检查跨讲返回原题、跨讲由答题跳入考点、以及常规 #kpN 锚点
