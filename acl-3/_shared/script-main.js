@@ -249,7 +249,10 @@
     }
 
     function goBackKp() {
-      if (info.kpUrl) { location.href = info.kpUrl; }
+      if (info.kpUrl) {
+        if (typeof window.__acl3SmoothNav === 'function') window.__acl3SmoothNav(info.kpUrl);
+        else location.href = info.kpUrl;
+      }
     }
 
     // 紧贴高亮原文上方的极轻行内引导条
@@ -408,11 +411,11 @@
       return raw;
     }
 
-    // 捕获阶段记录当前章节，确保在按钮内联 onclick 跳转前写入
+    // 捕获阶段记录当前章节，确保在按钮跳转前写入
     document.addEventListener('click', function (e) {
       var btn = e.target.closest && e.target.closest('.topbar button');
       if (!btn) return;
-      var oc = btn.getAttribute('onclick') || '';
+      var oc = btn.getAttribute('data-nav-href') || btn.getAttribute('onclick') || '';
       var tm = oc.match(/lec(\d+)-(note|transcript)\//i);
       if (!tm || tm[1] !== curLec) return;
       var toKind = tm[2].toLowerCase();
@@ -527,9 +530,9 @@
     }
   })();
 
-  /* ── 全屏切页顶部 2.5px 进度条 + 相邻讲次空闲静默预取（零缓存风险） ── */
+  /* ── 全屏切页顶部 2.5px 进度条、拉取完毕再切换 + 相邻讲次空闲静默预取 ── */
   (function initNavProgressAndPrefetch() {
-    var bar = null, timer = null;
+    var bar = null, timer = null, navBusy = false;
     function startProg() {
       if (!document.body) return;
       if (!bar) {
@@ -545,32 +548,69 @@
     }
     function stopProg() {
       clearTimeout(timer);
+      navBusy = false;
       if (bar) bar.classList.remove('on');
     }
-    window.addEventListener('pageshow', stopProg);
+    function smoothNav(url) {
+      if (!url) return;
+      if (location.protocol === 'file:' || !window.fetch) {
+        startProg();
+        location.href = url;
+        return;
+      }
+      if (navBusy) return;
+      navBusy = true;
+      startProg();
+      var fetchUrl = url.split('#')[0];
+      var done = false;
+      function go() {
+        if (done) return;
+        done = true;
+        navBusy = false;
+        location.href = url;
+      }
+      var fallback = setTimeout(go, 5000);
+      fetch(fetchUrl, { credentials: 'same-origin', cache: 'default' })
+        .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+        .catch(function () { return null; })
+        .then(function () {
+          clearTimeout(fallback);
+          go();
+        });
+    }
+    window.__acl3SmoothNav = smoothNav;
+    window.addEventListener('pageshow', function () {
+      stopProg();
+      var sel = document.querySelector('.lecsel');
+      if (sel) sel.value = '';
+    });
+
+    document.querySelectorAll('.topbar button[onclick]').forEach(function (btn) {
+      var oc = btn.getAttribute('onclick') || '';
+      var m = oc.match(/location\.href\s*=\s*['"]([^'"]+)['"]/);
+      if (!m) return;
+      var target = m[1];
+      btn.setAttribute('data-nav-href', target);
+      btn.removeAttribute('onclick');
+      btn.addEventListener('click', function () { smoothNav(target); });
+    });
+    document.querySelectorAll('select.lecsel').forEach(function (sel) {
+      sel.removeAttribute('onchange');
+      sel.addEventListener('change', function () {
+        if (sel.value) smoothNav(sel.value);
+      });
+    });
 
     document.addEventListener('click', function (e) {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       var a = e.target.closest && e.target.closest('a[href]');
-      if (a) {
-        var href = (a.getAttribute('href') || '').trim();
-        if (href && href[0] !== '#' && !/^(?:javascript|mailto|tel):/i.test(href) && a.target !== '_blank') {
-          startProg();
-        }
-        return;
-      }
-      var btn = e.target.closest && e.target.closest('.topbar button, .src-origin-bar .back-link');
-      if (!btn) return;
-      var oc = btn.getAttribute('onclick') || '';
-      if (btn.classList.contains('back-link') || btn.classList.contains('back-kp-btn') || /location\.href\s*=/.test(oc)) {
-        startProg();
-      }
-    }, true);
-    document.addEventListener('change', function (e) {
-      if (e.target && e.target.classList && e.target.classList.contains('lecsel') && e.target.value) {
-        startProg();
-      }
-    }, true);
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      var raw = (a.getAttribute('href') || '').trim();
+      if (!raw || raw[0] === '#' || /^(?:javascript|mailto|tel):/i.test(raw)) return;
+      if (a.origin !== location.origin) return;
+      e.preventDefault();
+      smoothNav(a.href);
+    });
 
     if (location.protocol === 'file:') return;
     var pm = (location.pathname || '').match(/\/lec(\d+)-(note|transcript)(?:\/|$)/i);

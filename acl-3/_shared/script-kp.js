@@ -188,8 +188,7 @@
       idx: info.fromIdx,
       ts: Date.now()
     });
-    startNavProgress();
-    location.href = info.fromUrl || ('../lec' + info.fromLec + '-kp/index.html');
+    smoothNavigate(info.fromUrl || ('../lec' + info.fromLec + '-kp/index.html'));
   }
 
   function waitGateReady(fn) {
@@ -842,6 +841,7 @@
 
   var navProgEl = null;
   var navProgTimer = null;
+  var navBusy = false;
   function startNavProgress() {
     if (!document.body) return;
     if (!navProgEl) {
@@ -857,30 +857,70 @@
   }
   function stopNavProgress() {
     clearTimeout(navProgTimer);
+    navBusy = false;
     if (navProgEl) navProgEl.classList.remove('on');
   }
-  window.addEventListener('pageshow', stopNavProgress);
+  function smoothNavigate(url) {
+    if (!url) return;
+    if (location.protocol === 'file:' || !window.fetch) {
+      startNavProgress();
+      location.href = url;
+      return;
+    }
+    if (navBusy) return;
+    navBusy = true;
+    startNavProgress();
+    var fetchUrl = url.split('#')[0];
+    var done = false;
+    function go() {
+      if (done) return;
+      done = true;
+      navBusy = false;
+      location.href = url;
+    }
+    var fallback = setTimeout(go, 5000);
+    fetch(fetchUrl, { credentials: 'same-origin', cache: 'default' })
+      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+      .catch(function () { return null; })
+      .then(function () {
+        clearTimeout(fallback);
+        go();
+      });
+  }
+  window.addEventListener('pageshow', function () {
+    stopNavProgress();
+    var sel = document.querySelector('.lecsel');
+    if (sel) sel.value = '';
+  });
 
+  // 接管顶栏跳页按钮与讲次下拉，点击后旧页先留在屏幕上，待目标页拉入缓存再平滑切换
+  document.querySelectorAll('.topbar button[onclick]').forEach(function (btn) {
+    var oc = btn.getAttribute('onclick') || '';
+    var m = oc.match(/location\.href\s*=\s*['"]([^'"]+)['"]/);
+    if (!m) return;
+    var target = m[1];
+    btn.setAttribute('data-nav-href', target);
+    btn.removeAttribute('onclick');
+    btn.addEventListener('click', function () { smoothNavigate(target); });
+  });
+  document.querySelectorAll('select.lecsel').forEach(function (sel) {
+    sel.removeAttribute('onchange');
+    sel.addEventListener('change', function () {
+      if (sel.value) smoothNavigate(sel.value);
+    });
+  });
+
+  // 冒泡阶段接管站内跨页链接（在考点回跳/溯源 sessionStorage 写入之后执行）
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target.closest && e.target.closest('a[href]');
-    if (a) {
-      var href = (a.getAttribute('href') || '').trim();
-      if (href && href[0] !== '#' && !/^(?:javascript|mailto|tel):/i.test(href) && a.target !== '_blank') {
-        startNavProgress();
-      }
-      return;
-    }
-    var btn = e.target.closest && e.target.closest('.topbar button[onclick]');
-    if (btn && /location\.href\s*=/.test(btn.getAttribute('onclick') || '')) {
-      startNavProgress();
-    }
-  }, true);
-  document.addEventListener('change', function (e) {
-    if (e.target && e.target.classList && e.target.classList.contains('lecsel') && e.target.value) {
-      startNavProgress();
-    }
-  }, true);
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    var raw = (a.getAttribute('href') || '').trim();
+    if (!raw || raw[0] === '#' || /^(?:javascript|mailto|tel):/i.test(raw)) return;
+    if (a.origin !== location.origin) return;
+    e.preventDefault();
+    smoothNavigate(a.href);
+  });
 
   (function initIdlePrefetch() {
     if (location.protocol === 'file:' || !CUR_LEC) return;
