@@ -1,0 +1,25 @@
+{
+  "id": "./index.html",
+  "name": "中国古代文学3 · 手记小站",
+  "short_name": "古文3",
+  "description": "中国古代文学3 精编笔记、课堂实录与知识点自测",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#f6f7f9",
+  "icons": [
+    {
+      "src": "./_shared/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./_shared/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

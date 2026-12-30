@@ -24,6 +24,10 @@
   .remember input{width:auto}
   body{visibility:hidden}
 </style>
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#f6f7f9">
+<link rel="icon" type="image/png" href="../_shared/icon-192.png">
+<link rel="apple-touch-icon" href="../_shared/icon-192.png">
 </head>
 <body>
 <form class="gate" id="gate" autocomplete="off">
@@ -73,6 +77,8 @@
     function put(){
       var hideStyle='<style id="__gate_hide__">html{visibility:hidden}</style>';
       var patched=html;
+      var pwaMeta='<link rel="manifest" href="../manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="../_shared/icon-192.png">';
+      if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, pwaMeta+'</head>');
       if(/<link[^>]*rel=["']stylesheet["']/i.test(patched)){
         if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, hideStyle+'</head>');
         else patched=hideStyle+patched;
@@ -163,6 +169,7 @@
       pw.select();
     });
   });
+  if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1')){ navigator.serviceWorker.register('../sw.js', {scope:'../'}).catch(function(){}); }
 })();
 </script>
 </body>
