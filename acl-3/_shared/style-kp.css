@@ -62,10 +62,10 @@ a:hover{text-decoration:underline}
 .pane{display:none}
 .pane.on{display:block}
 
-/* 视图顶部工具条（吸顶冻结于顶栏下方） */
-.bar{position:sticky;top:var(--topbar-h,58px);z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+/* 视图顶部工具条（紧贴顶栏下方吸顶冻结） */
+.bar{position:sticky;top:calc(var(--topbar-h,58px) - 1px);z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   max-width:880px;margin:-10px 0 10px;padding:10px 0 12px;
-  background:rgba(246,247,249,.95);backdrop-filter:saturate(180%) blur(10px);
+  background:rgba(246,247,249,.62);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
   border-bottom:1px solid var(--line);font-family:var(--sans)}
 .seg{display:inline-flex;background:#e9edf2;padding:3px;border-radius:8px;gap:2px}
 .seg button{border:0;background:transparent;padding:5px 12px;border-radius:6px;font:600 12.5px var(--sans);

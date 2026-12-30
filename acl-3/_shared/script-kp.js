@@ -101,13 +101,21 @@
   function escAttr(s) { return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   function escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
+  var lastTopbarH = -1;
+  var lastBarH = -1;
   function syncStickyMetrics() {
     var tb = document.querySelector('.topbar');
-    var th = tb ? Math.ceil(tb.getBoundingClientRect().height) : 0;
-    document.documentElement.style.setProperty('--topbar-h', th + 'px');
+    var th = tb ? Math.floor(tb.getBoundingClientRect().height) : 0;
+    if (th !== lastTopbarH) {
+      lastTopbarH = th;
+      document.documentElement.style.setProperty('--topbar-h', th + 'px');
+    }
     var bar = document.querySelector('.pane.on .bar');
     var bh = bar ? Math.ceil(bar.getBoundingClientRect().height) : 0;
-    document.documentElement.style.setProperty('--bar-h', bh + 'px');
+    if (bh !== lastBarH) {
+      lastBarH = bh;
+      document.documentElement.style.setProperty('--bar-h', bh + 'px');
+    }
   }
 
   function switchTab(name) {
@@ -817,9 +825,13 @@
     totop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
   }
 
-  syncStickyMetrics();
+  waitGateReady(syncStickyMetrics);
   window.addEventListener('resize', syncStickyMetrics, { passive: true });
+  window.addEventListener('scroll', syncStickyMetrics, { passive: true });
   window.addEventListener('load', syncStickyMetrics, { once: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncStickyMetrics).catch(function () {});
+  }
   if (typeof ResizeObserver === 'function') {
     var tbObs = document.querySelector('.topbar');
     if (tbObs) {
