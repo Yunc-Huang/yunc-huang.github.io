@@ -194,10 +194,10 @@ a.ref-chip.is-cross .rc-loc{color:var(--accent-d)}
 .q-ans li,.sp-ans li{margin:5px 0}
 .q-ans strong,.sp-ans strong{color:var(--ink);font-weight:700}
 
-.ans-lead{padding:8px 12px;background:#fff;border-left:3px solid var(--accent);border-radius:0 6px 6px 0;margin-bottom:10px;color:var(--ink)}
+.ans-lead{padding:8px 12px;background:#fafbfc;border-left:3px solid var(--accent);border-radius:0 6px 6px 0;margin-bottom:10px;color:var(--ink)}
 .essay-skeleton{padding:11px 14px;background:var(--ok-l);border-left:3px solid var(--ok);border-radius:0 7px 7px 0;margin-bottom:14px;font-size:14.1px;line-height:1.78;color:#1b433e}
 .essay-skeleton-hd{font-family:var(--sans);font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ok-d);margin-bottom:4px}
-.essay-body{padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.essay-body{padding:12px 14px;background:#fafbfc;border:1px solid var(--line);border-radius:8px}
 .essay-body-hd{font-family:var(--sans);font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--accent-d);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .essay-h{font-family:var(--sans);font-size:13.8px;font-weight:700;color:var(--ink);margin:12px 0 5px}
 .essay-body p{text-indent:0;margin-bottom:9px}
