@@ -842,6 +842,108 @@
   var navProgEl = null;
   var navProgTimer = null;
   var navBusy = false;
+  var REM_KEY = '__staticrypt_remember__';
+  var PREDEC_KEY = '__acl3_predec__';
+  function normNavPath(p) {
+    return String(p || '').replace(/\/index\.html$/i, '/');
+  }
+  function b64ToU8(s) {
+    var bin = atob(s), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function gunzipBufToText(buf) {
+    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  function preDecryptGateHtml(htmlText, targetUrl) {
+    try {
+      if (!window.crypto || !crypto.subtle) return Promise.resolve(null);
+      var pm = htmlText.match(/<script\s+id=["']payload["']\s+type=["']application\/json["']>([\s\S]*?)<\/script>/i);
+      if (!pm) return Promise.resolve(null);
+      var data = JSON.parse(pm[1]);
+      var raw = null;
+      try { raw = localStorage.getItem(REM_KEY) || sessionStorage.getItem(REM_KEY); } catch (e) {}
+      if (!raw) return Promise.resolve(null);
+      var o = JSON.parse(raw);
+      if (!o || !(o.e > Date.now()) || o.s !== data.salt || !o.k) return Promise.resolve(null);
+      var mm = htmlText.match(/<link\s+rel=["']manifest["']\s+href=["']([^"']*?)manifest\.webmanifest["']/i);
+      var prefix = mm ? mm[1] : (normNavPath(targetUrl.pathname).endsWith('/acl-3/') ? './' : '../');
+      return crypto.subtle.importKey('raw', b64ToU8(o.k), { name: 'AES-GCM' }, false, ['decrypt']).then(function (key) {
+        if (data.v === 3) {
+          if (typeof DecompressionStream !== 'function') return null;
+          var ki = 0;
+          function nextKey() {
+            if (ki >= data.keys.length) return Promise.resolve(null);
+            var kw = data.keys[ki++];
+            return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToU8(kw.iv) }, key, b64ToU8(kw.ct)).then(function (dekRaw) {
+              return crypto.subtle.importKey('raw', dekRaw, { name: 'AES-GCM' }, false, ['decrypt']).then(function (dek) {
+                return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToU8(data.body.iv) }, dek, b64ToU8(data.body.ct));
+              }).then(gunzipBufToText);
+            }, nextKey);
+          }
+          return nextKey();
+        }
+        var bi = 0;
+        function nextBlob() {
+          if (!data.blobs || bi >= data.blobs.length) return Promise.resolve(null);
+          var b = data.blobs[bi++];
+          return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToU8(b.iv) }, key, b64ToU8(b.ct)).then(function (buf) {
+            return new TextDecoder().decode(buf);
+          }, nextBlob);
+        }
+        return nextBlob();
+      }).then(function (plainHtml) {
+        if (!plainHtml) return null;
+        var pwaMeta = '<link rel="manifest" href="' + prefix + 'manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="' + prefix + '_shared/icon-192.png"><style>@view-transition{navigation:auto}html{background:#f6f7f9}</style>';
+        if (/<\/head>/i.test(plainHtml)) {
+          plainHtml = plainHtml.replace(/<\/head>/i, pwaMeta + '</head>');
+        }
+        return plainHtml;
+      }).catch(function () { return null; });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+  function prewarmTargetAssets(patchedHtml, targetUrl) {
+    try {
+      var seen = {}, urls = [];
+      var addRef = function (ref) {
+        if (!ref) return;
+        try {
+          var u = new URL(ref, targetUrl.href);
+          if (u.origin !== location.origin) return;
+          var key = u.origin + u.pathname + u.search;
+          if (!seen[key] && urls.length < 6) { seen[key] = 1; urls.push(key); }
+        } catch (e) {}
+      };
+      var re = /<(?:link\b[^>]*\bhref=["']([^"']+)["'][^>]*|script\b[^>]*\bsrc=["']([^"']+)["'][^>]*)>/gi;
+      var m;
+      while ((m = re.exec(patchedHtml)) !== null) {
+        if (m[1]) {
+          if (/\brel=["']stylesheet["']/i.test(m[0])) addRef(m[1]);
+        } else if (m[2]) {
+          addRef(m[2]);
+        }
+      }
+      if (!urls.length) return Promise.resolve();
+      var jobs = urls.map(function (u) {
+        return fetch(u, { credentials: 'same-origin', cache: 'default' })
+          .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+          .catch(function () { return null; });
+      });
+      return Promise.race([
+        Promise.all(jobs),
+        new Promise(function (resolve) { setTimeout(resolve, 1200); })
+      ]);
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
+  function setNavProg(val, dur) {
+    if (!navProgEl) return;
+    navProgEl.style.setProperty('--np-dur', (dur || 0) + 's');
+    navProgEl.style.setProperty('--np', String(val));
+  }
   function startNavProgress() {
     if (!document.body) return;
     if (!navProgEl) {
@@ -849,43 +951,73 @@
       navProgEl.className = 'nav-prog';
       document.body.appendChild(navProgEl);
     }
-    navProgEl.classList.remove('on');
+    navProgEl.classList.remove('on', 'done');
+    setNavProg(0.08, 0);
     void navProgEl.offsetWidth;
     navProgEl.classList.add('on');
+    setNavProg(0.68, 1.4);
     clearTimeout(navProgTimer);
     navProgTimer = setTimeout(stopNavProgress, 12000);
   }
   function stopNavProgress() {
     clearTimeout(navProgTimer);
     navBusy = false;
-    if (navProgEl) navProgEl.classList.remove('on');
+    if (navProgEl) {
+      navProgEl.classList.remove('on', 'done');
+      setNavProg(0, 0);
+    }
   }
   function smoothNavigate(url) {
     if (!url) return;
+    var targetUrl;
+    try { targetUrl = new URL(url, location.href); } catch (e) { location.href = url; return; }
+    if (targetUrl.origin === location.origin && normNavPath(targetUrl.pathname) === normNavPath(location.pathname) && targetUrl.search === location.search) {
+      location.href = targetUrl.href;
+      return;
+    }
     if (location.protocol === 'file:' || !window.fetch) {
       startNavProgress();
-      location.href = url;
+      location.href = targetUrl.href;
       return;
     }
     if (navBusy) return;
     navBusy = true;
     startNavProgress();
-    var fetchUrl = url.split('#')[0];
+    var fetchUrl = targetUrl.origin + targetUrl.pathname + targetUrl.search;
     var done = false;
-    function go() {
+    function finishAndGo() {
       if (done) return;
       done = true;
-      navBusy = false;
-      location.href = url;
+      clearTimeout(fallback);
+      if (navProgEl) navProgEl.classList.add('done');
+      setTimeout(function () {
+        navBusy = false;
+        location.href = targetUrl.href;
+      }, 170);
     }
-    var fallback = setTimeout(go, 5000);
+    var fallback = setTimeout(finishAndGo, 6000);
     fetch(fetchUrl, { credentials: 'same-origin', cache: 'default' })
-      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
-      .catch(function () { return null; })
-      .then(function () {
-        clearTimeout(fallback);
-        go();
-      });
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (htmlText) {
+        if (!htmlText) return null;
+        setNavProg(0.82, 0.22);
+        return preDecryptGateHtml(htmlText, targetUrl);
+      })
+      .then(function (patchedHtml) {
+        if (!patchedHtml) return;
+        setNavProg(0.92, 0.16);
+        return prewarmTargetAssets(patchedHtml, targetUrl).then(function () {
+          try {
+            sessionStorage.setItem(PREDEC_KEY, JSON.stringify({
+              p: normNavPath(targetUrl.pathname),
+              h: patchedHtml,
+              t: Date.now()
+            }));
+          } catch (e) {}
+        });
+      })
+      .catch(function () {})
+      .then(finishAndGo);
   }
   window.addEventListener('pageshow', function () {
     stopNavProgress();

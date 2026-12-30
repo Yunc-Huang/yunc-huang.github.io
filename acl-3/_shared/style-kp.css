@@ -13,12 +13,11 @@
 @view-transition{navigation:auto}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.18s;animation-timing-function:ease-out}
 html{scroll-behavior:smooth;background:var(--paper)}
-.nav-prog{position:fixed;top:0;left:0;right:0;height:2.5px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .18s}
+.nav-prog{position:fixed;top:0;left:0;right:0;height:2.5px;z-index:9999;pointer-events:none;opacity:0;transition:opacity .15s}
 .nav-prog::before{content:"";display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--ok),#2ea399,var(--ok));
-  transform-origin:left center;transform:scaleX(0)}
+  transform-origin:left center;transform:scaleX(var(--np,0));transition:transform var(--np-dur,.45s) cubic-bezier(.16,.84,.44,1)}
 .nav-prog.on{opacity:1}
-.nav-prog.on::before{animation:navProgGlide 2.2s cubic-bezier(.16,.84,.44,1) forwards}
-@keyframes navProgGlide{0%{transform:scaleX(.08)}35%{transform:scaleX(.58)}75%{transform:scaleX(.82)}100%{transform:scaleX(.92)}}
+.nav-prog.done::before{transform:scaleX(1);transition:transform .16s ease-out}
 body{background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:15px;line-height:1.82;
   -webkit-print-color-adjust:exact;print-color-adjust:exact}
 a{color:var(--ok);text-decoration:none}
