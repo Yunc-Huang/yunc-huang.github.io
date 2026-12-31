@@ -894,6 +894,7 @@
         return nextBlob();
       }).then(function (plainHtml) {
         if (!plainHtml) return null;
+        plainHtml = plainHtml.replace(/(<script\b[^>]*?)\s+defer(?:=["'][^"']*["'])?(?=\s|>)/gi, '$1');
         var pwaMeta = '<link rel="manifest" href="' + prefix + 'manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="' + prefix + '_shared/icon-192.png"><style>@view-transition{navigation:auto}html{background:#f6f7f9}</style>';
         if (/<\/head>/i.test(plainHtml)) {
           plainHtml = plainHtml.replace(/<\/head>/i, pwaMeta + '</head>');
