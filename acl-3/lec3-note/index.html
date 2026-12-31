@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>(function(){try{var r=sessionStorage.getItem('__acl3_predec__');if(!r)return;sessionStorage.removeItem('__acl3_predec__');var o=JSON.parse(r);var np=function(p){return String(p||'').replace(/\/index\.html$/i,'/');};if(o&&o.p===np(location.pathname)&&Date.now()-o.t<15000&&o.h){window.__ACL3_PREDEC__=o.h;document.addEventListener('DOMContentLoaded',function(){var h=window.__ACL3_PREDEC__;if(!h)return;window.__ACL3_PREDEC__=null;document.open();document.write(h);document.close();},{once:true});}}catch(e){}})();</script>
+<script>(function(){try{var r=sessionStorage.getItem('__acl3_predec__');if(!r)return;sessionStorage.removeItem('__acl3_predec__');var o=JSON.parse(r);var np=function(p){return String(p||'').replace(/\/index\.html$/i,'/');};if(o&&o.p===np(location.pathname)&&Date.now()-o.t<15000&&o.h){window.__ACL3_PREDEC__=o.h;document.addEventListener('DOMContentLoaded',function(){var h=window.__ACL3_PREDEC__;if(!h)return;window.__ACL3_PREDEC__=null;h=h.replace(/(<script\b[^>]*?)\s+defer(?:=["'][^"']*["'])?(?=\s|>)/gi,'$1');setTimeout(function(){document.open();document.write(h);document.close();},0);},{once:true});}}catch(e){}})();</script>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preload" href="../_shared/style.css" as="style">
 <title>🔒 需要密码</title>
@@ -98,7 +98,7 @@
   function reveal(html){
     function put(){
       var hideStyle='<style id="__gate_hide__">html{background:#f6f7f9}body{visibility:hidden}</style>';
-      var patched=html;
+      var patched=html.replace(/(<script\b[^>]*?)\s+defer(?:=["'][^"']*["'])?(?=\s|>)/gi,'$1');
       var pwaMeta='<link rel="manifest" href="../manifest.webmanifest"><meta name="theme-color" content="#f6f7f9"><link rel="icon" type="image/png" href="../_shared/icon-192.png"><style>@view-transition{navigation:auto}html{background:#f6f7f9}</style>';
       if(/<\/head>/i.test(patched)) patched=patched.replace(/<\/head>/i, pwaMeta+'</head>');
       if(/<link[^>]*rel=["']stylesheet["']/i.test(patched)){
@@ -135,7 +135,7 @@
       poll=setInterval(function(){ if(allReady()) show(); }, 16);
       timer=setTimeout(show, 1500);
     }
-    if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', put); } else { put(); }
+    if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', function(){ setTimeout(put, 0); }, {once:true}); } else { put(); }
   }
   function saveRemember(key, permanent){
     try{
