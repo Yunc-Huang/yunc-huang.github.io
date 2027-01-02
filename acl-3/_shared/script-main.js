@@ -203,24 +203,52 @@
     window.addEventListener('resize', function () { if (sPanel.classList.contains('open')) { placePanel(); } });
   }
 
-  /* ── 从知识点页「查看原文」跳转进入：整节冰蓝灰高亮 + 页内跳回原知识点 ── */
+  /* ── 从知识点页「查看实录 / 查看原文」跳转进入：常驻返回原知识点入口 + 整节高亮 ── */
   (function initKpOriginHighlight() {
     var KEY = '__acl3_from_kp__';
-    var raw = null;
-    try { raw = sessionStorage.getItem(KEY); } catch (e) {}
-    if (!raw) return;
-    var info = null;
-    try { info = JSON.parse(raw); } catch (e) {}
-    try { sessionStorage.removeItem(KEY); } catch (e) {}
-    if (!info || !info.targetHash || Date.now() - (info.ts || 0) > 120000) return;
-    if (location.hash !== info.targetHash) return;
+    var WN_PREFIX = '__ACL3_KP_NAV__:';
 
-    var anchorId = info.targetHash.slice(1);
-    var target = byId(anchorId);
-    if (!target || !main || !main.contains(target)) return;
+    function loadFromKp() {
+      try {
+        var raw = sessionStorage.getItem(KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.indexOf(WN_PREFIX) === 0) {
+          var bag = JSON.parse(window.name.slice(WN_PREFIX.length)) || {};
+          if (bag[KEY]) return bag[KEY];
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function clearFromKp() {
+      try { sessionStorage.removeItem(KEY); } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.indexOf(WN_PREFIX) === 0) {
+          var bag = JSON.parse(window.name.slice(WN_PREFIX.length)) || {};
+          delete bag[KEY];
+          window.name = WN_PREFIX + JSON.stringify(bag);
+        }
+      } catch (e) {}
+    }
+
+    var info = loadFromKp();
+    if (!info || !info.kpUrl || Date.now() - (info.ts || 0) > 1800000) return;
+
+    var curPm = (location.pathname || '').match(/\/lec(\d+)-(?:note|transcript)(?:\/|$)/i);
+    var curLecNum = curPm ? Number(curPm[1]) : null;
+    var infoLecNum = info.fromLec ? Number(info.fromLec) : null;
+    if (!infoLecNum) {
+      var km = String(info.kpUrl || '').match(/lec(\d+)-kp/i);
+      if (km) infoLecNum = Number(km[1]);
+    }
+    if (curLecNum && infoLecNum && curLecNum !== infoLecNum) return;
 
     var activeNodes = [];
     var originBar = null;
+    var topBackBtn = null;
+    var origTopBtnState = null;
     var lastHighlightAt = Date.now();
 
     function collectSectionNodes(anchorEl) {
@@ -237,49 +265,104 @@
       return nodes;
     }
 
-    function clearHighlight() {
+    function fadeHighlightOnly() {
       activeNodes.forEach(function (el) {
         el.classList.remove('src-hl-sec', 'is-pulse', 'is-first', 'is-last');
       });
       activeNodes = [];
+    }
+
+    function dismissReturnUi() {
+      fadeHighlightOnly();
       if (originBar && originBar.parentNode) {
         originBar.parentNode.removeChild(originBar);
         originBar = null;
       }
+      if (topBackBtn) {
+        if (origTopBtnState) {
+          topBackBtn.classList.remove('back-kp-btn');
+          topBackBtn.innerHTML = origTopBtnState.html;
+          topBackBtn.setAttribute('title', origTopBtnState.title);
+          topBackBtn.removeEventListener('click', goBackKp);
+          topBackBtn.addEventListener('click', function () {
+            if (typeof window.__acl3SmoothNav === 'function') window.__acl3SmoothNav(origTopBtnState.href);
+            else location.href = origTopBtnState.href;
+          });
+        } else if (topBackBtn.parentNode) {
+          topBackBtn.parentNode.removeChild(topBackBtn);
+        }
+        topBackBtn = null;
+      }
+      clearFromKp();
     }
 
     function goBackKp() {
+      clearFromKp();
       if (info.kpUrl) {
         if (typeof window.__acl3SmoothNav === 'function') window.__acl3SmoothNav(info.kpUrl);
         else location.href = info.kpUrl;
       }
     }
 
-    // 紧贴高亮原文上方的极轻行内引导条
-    var labelText = (info.kpNo ? info.kpNo + ' ' : '') + (info.kpTitle || '');
-    originBar = document.createElement('div');
-    originBar.className = 'src-origin-bar';
-    originBar.innerHTML =
-      '<span>来自知识点：<strong>' + esc(labelText) + '</strong></span>' +
-      '<button type="button" class="back-link">↩ 返回原知识点</button>' +
-      '<button type="button" class="dismiss-link">清除高亮</button>';
-    originBar.querySelector('.back-link').addEventListener('click', goBackKp);
-    originBar.querySelector('.dismiss-link').addEventListener('click', clearHighlight);
-    target.parentNode.insertBefore(originBar, target);
+    var kpNoStr = info.kpNo ? String(info.kpNo).trim() : '';
+    var shortTitle = info.kpTitle
+      ? (info.kpTitle.length > 26 ? (info.kpTitle.slice(0, 26) + '…') : info.kpTitle)
+      : '';
+    var fullLabel = (kpNoStr ? ('知识点 ' + kpNoStr) : '原知识点') + (shortTitle ? ('「' + shortTitle + '」') : '');
 
-    // 顶栏原有「✦ 知识点」按钮同步为轻量返回态
+    // 1. 顶栏常驻醒目返回入口（手机端与桌面端均完整显示文字，滚动/切目录/刷新不丢失）
     var kpBtns = document.querySelectorAll('.topbar button');
     for (var bi = 0; bi < kpBtns.length; bi++) {
-      var oc = kpBtns[bi].getAttribute('onclick') || '';
-      if (oc.indexOf('-kp/') !== -1) {
-        kpBtns[bi].classList.add('back-kp-btn');
-        kpBtns[bi].removeAttribute('onclick');
-        kpBtns[bi].innerHTML = '↩ <span class="bt">返回知识点 ' + esc(info.kpNo || '') + '</span>';
-        kpBtns[bi].setAttribute('title', '返回知识点 ' + labelText);
-        kpBtns[bi].addEventListener('click', goBackKp);
+      var oc = kpBtns[bi].getAttribute('data-nav-href') || kpBtns[bi].getAttribute('onclick') || '';
+      var hm = oc.match(/location\.href\s*=\s*['"]([^'"]+)['"]/);
+      var hrefVal = hm ? hm[1] : oc;
+      if (hrefVal.indexOf('-kp/') !== -1) {
+        topBackBtn = kpBtns[bi];
+        origTopBtnState = {
+          html: topBackBtn.innerHTML,
+          title: topBackBtn.getAttribute('title') || '查看本讲知识点',
+          href: hrefVal
+        };
+        topBackBtn.classList.add('back-kp-btn');
+        topBackBtn.removeAttribute('onclick');
+        topBackBtn.textContent = '↩ 返回' + (kpNoStr ? ('知识点 ' + kpNoStr) : '原知识点');
+        topBackBtn.setAttribute('title', '返回 ' + fullLabel);
+        topBackBtn.addEventListener('click', goBackKp);
         break;
       }
     }
+    if (!topBackBtn) {
+      var topbarEl = document.querySelector('.topbar');
+      if (topbarEl) {
+        topBackBtn = document.createElement('button');
+        topBackBtn.type = 'button';
+        topBackBtn.className = 'back-kp-btn';
+        topBackBtn.textContent = '↩ 返回' + (kpNoStr ? ('知识点 ' + kpNoStr) : '原知识点');
+        topBackBtn.setAttribute('title', '返回 ' + fullLabel);
+        topBackBtn.addEventListener('click', goBackKp);
+        var sp = topbarEl.querySelector('.sp');
+        if (sp) topbarEl.insertBefore(topBackBtn, sp.nextSibling);
+        else topbarEl.appendChild(topBackBtn);
+      }
+    }
+
+    // 2. 若命中锚点章节，在目标章节上方挂载行内返回条并整节柔底高亮
+    var anchorId = info.targetHash && info.targetHash[0] === '#' ? info.targetHash.slice(1) : '';
+    var shouldHighlight = !!(anchorId && (!location.hash || location.hash === info.targetHash));
+    var target = shouldHighlight ? byId(anchorId) : null;
+    if (!target || !main || !main.contains(target)) return;
+
+    originBar = document.createElement('div');
+    originBar.className = 'src-origin-bar';
+    originBar.innerHTML =
+      '<span class="sob-txt">来自 <strong>' + esc(fullLabel) + '</strong></span>' +
+      '<span class="sob-acts">' +
+        '<button type="button" class="back-link">↩ 返回原知识点</button>' +
+        '<button type="button" class="dismiss-link" title="关闭返回提示" aria-label="关闭返回提示">×</button>' +
+      '</span>';
+    originBar.querySelector('.back-link').addEventListener('click', goBackKp);
+    originBar.querySelector('.dismiss-link').addEventListener('click', dismissReturnUi);
+    target.parentNode.insertBefore(originBar, target);
 
     activeNodes = collectSectionNodes(target);
     activeNodes.forEach(function (el, idx) {
@@ -288,7 +371,6 @@
       if (idx === activeNodes.length - 1) el.classList.add('is-last');
     });
 
-    // 平滑定位到引导条上方（避开粘性顶栏，并在样式/图片落位后再校准一次）
     function scrollToOriginBar(behavior) {
       var scrollEl = originBar || target;
       if (!scrollEl || !scrollEl.isConnected) return;
@@ -301,13 +383,13 @@
     setTimeout(function () { scrollToOriginBar('auto'); }, 220);
     window.addEventListener('load', function () { scrollToOriginBar('auto'); }, { once: true });
 
-    // 点击高亮区外正文/空白或侧栏目录时消退高亮（顶栏返回按钮保留）
+    // 点击高亮区外仅消退章节底色高亮，保留行内返回条与顶栏返回按钮
     document.addEventListener('click', function (e) {
       if (!activeNodes.length) return;
       if (Date.now() - lastHighlightAt < 300) return;
       if (e.target.closest('.topbar') || e.target.closest('.src-origin-bar')) return;
       var inside = activeNodes.some(function (n) { return n.contains(e.target); });
-      if (!inside) clearHighlight();
+      if (!inside) fadeHighlightOnly();
     });
   })();
 

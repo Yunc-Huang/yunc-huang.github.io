@@ -14,6 +14,7 @@
   var confirmPending = {};
   var FROM_QUIZ_KEY = '__acl3_from_quiz__';
   var RETURN_QUIZ_KEY = '__acl3_return_quiz__';
+  var FROM_KP_KEY = '__acl3_from_kp__';
   var WN_PREFIX = '__ACL3_KP_NAV__:';
   var activeQuizBack = null;
 
@@ -731,22 +732,7 @@
     var srcLink = e.target.closest && e.target.closest('a.src-go, p.sub-src a');
     if (srcLink) {
       var unit = srcLink.closest('.kp-unit');
-      if (unit && unit.id) {
-        var noEl = unit.querySelector('.kp-no');
-        var tiEl = unit.querySelector('.kp-ti');
-        var href = srcLink.getAttribute('href') || '';
-        var hashIdx = href.indexOf('#');
-        try {
-          sessionStorage.setItem('__acl3_from_kp__', JSON.stringify({
-            kpId: unit.id,
-            kpNo: noEl ? noEl.textContent.trim() : unit.id.replace('kp', ''),
-            kpTitle: tiEl ? tiEl.textContent.trim() : '',
-            kpUrl: location.href.split('#')[0] + '#' + unit.id,
-            targetHash: hashIdx >= 0 ? href.slice(hashIdx) : '',
-            ts: Date.now()
-          }));
-        } catch (err) {}
-      }
+      recordFromKp(unit, srcLink.getAttribute('href') || '');
       return;
     }
     if (e.target.tagName !== 'STRONG') return;
@@ -1220,6 +1206,43 @@
     if (sel) sel.value = '';
   });
 
+  function findActiveKpUnit() {
+    var units = [].slice.call(document.querySelectorAll('.kp-unit[id]'));
+    if (!units.length) return null;
+    var tb = document.querySelector('.topbar');
+    var bar = document.querySelector('.pane.on .bar');
+    var topLine = (tb ? tb.offsetHeight : 58) + (bar ? bar.offsetHeight : 52);
+    var bestOpen = null, bestOpenDist = Infinity;
+    var bestAny = null, bestAnyDist = Infinity;
+    units.forEach(function (u) {
+      if (u.style.display === 'none') return;
+      var r = u.getBoundingClientRect();
+      var dist = r.bottom >= topLine ? Math.abs(r.top - topLine) : (topLine - r.bottom + 2000);
+      var det = u.querySelector('.kp-det');
+      if (det && det.open && dist < bestOpenDist) { bestOpenDist = dist; bestOpen = u; }
+      if (dist < bestAnyDist) { bestAnyDist = dist; bestAny = u; }
+    });
+    return bestOpen || bestAny;
+  }
+
+  function recordFromKp(unit, href) {
+    var targetUnit = unit || findActiveKpUnit();
+    if (!targetUnit || !targetUnit.id) return;
+    var noEl = targetUnit.querySelector('.kp-no');
+    var tiEl = targetUnit.querySelector('.kp-ti');
+    var h = String(href || '');
+    var hashIdx = h.indexOf('#');
+    storeNavItem(FROM_KP_KEY, {
+      kpId: targetUnit.id,
+      kpNo: noEl ? noEl.textContent.trim() : targetUnit.id.replace('kp', ''),
+      kpTitle: tiEl ? tiEl.textContent.trim() : '',
+      kpUrl: location.href.split('#')[0] + '#' + targetUnit.id,
+      fromLec: CUR_LEC,
+      targetHash: hashIdx >= 0 ? h.slice(hashIdx) : '',
+      ts: Date.now()
+    });
+  }
+
   // 接管顶栏跳页按钮与讲次下拉，点击后旧页先留在屏幕上，待目标页拉入缓存再平滑切换
   document.querySelectorAll('.topbar button[onclick]').forEach(function (btn) {
     var oc = btn.getAttribute('onclick') || '';
@@ -1228,7 +1251,12 @@
     var target = m[1];
     btn.setAttribute('data-nav-href', target);
     btn.removeAttribute('onclick');
-    btn.addEventListener('click', function () { smoothNavigate(target); });
+    btn.addEventListener('click', function () {
+      if (CUR_LEC && new RegExp('lec' + CUR_LEC + '-(?:note|transcript)\\/', 'i').test(target)) {
+        recordFromKp(null, target);
+      }
+      smoothNavigate(target);
+    });
   });
   document.querySelectorAll('select.lecsel').forEach(function (sel) {
     sel.removeAttribute('onchange');
