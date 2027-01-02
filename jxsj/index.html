@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>语文教学设计 · 期末闭卷复习站</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#f6f7f9">
+<link rel="icon" type="image/png" href="./_shared/icon-192.png">
+<style>
+:root{--accent:#45617a;--accent-d:#35506a;--soft:#eef2f6;--ink:#1f2328;--sub:#6b7280;--line:#e3e6ea;--paper:#f6f7f9;--term:#8a4b1f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans SC",system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.75}
+.wrap{max-width:1080px;margin:0 auto;padding:54px 22px 72px}
+header{text-align:center;margin-bottom:34px}
+.kicker{font-size:.78rem;letter-spacing:.18em;color:var(--accent);font-weight:700}
+h1{font-family:"Noto Serif SC","Songti SC",serif;font-size:2rem;line-height:1.4;margin:.45rem 0 .65rem}
+.lede{color:var(--sub);font-size:.95rem;margin:0 auto;max-width:740px}
+.rule{width:64px;height:3px;border-radius:2px;background:linear-gradient(90deg,#a9bac8,#0d766e);margin:20px auto 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:30px;margin-top:14px}
+.grid.grid-3{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:26px}
+.exam-banner{display:flex;align-items:center;justify-content:space-between;gap:22px;flex-wrap:wrap;
+  margin:22px 0 8px;padding:18px 22px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent-d);
+  border-radius:10px;box-shadow:0 1px 4px rgba(31,35,40,.04)}
+.exam-banner-main{flex:1;min-width:280px}
+.exam-banner-top{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.exam-banner-tag{display:inline-flex;align-items:center;font-size:.75rem;font-weight:700;color:var(--accent-d);
+  background:var(--soft);padding:2px 11px;border-radius:999px;letter-spacing:.04em}
+.exam-banner-sub{font-size:.76rem;color:#8b949e}
+.exam-banner h2{font-size:1.08rem;margin:0 0 4px;line-height:1.45;color:var(--ink)}
+.exam-banner p{margin:0;color:var(--sub);font-size:.87rem;line-height:1.65}
+.exam-banner-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:none}
+.exam-btn{display:inline-flex;align-items:center;gap:5px;padding:8px 16px;border-radius:8px;font-size:.84rem;font-weight:600;
+  text-decoration:none;transition:all .15s ease;white-space:nowrap}
+.exam-btn.pri{background:var(--accent-d);color:#fff;border:1px solid var(--accent-d)}
+.exam-btn.pri:hover{background:var(--accent);border-color:var(--accent)}
+.exam-btn.sec{background:#fff;color:var(--accent-d);border:1px solid #cdd6e0}
+.exam-btn.sec:hover{background:var(--soft);border-color:var(--accent)}
+.section-title{font-size:.82rem;font-weight:700;letter-spacing:.14em;margin:38px 0 0;padding-bottom:10px;border-bottom:1px solid var(--line);color:var(--accent)}
+.section-title.note-title{color:var(--term)}
+.section-title.kp-title{color:#0d766e}
+.section-title:first-of-type{margin-top:26px}
+.card{display:flex;flex-direction:column;border-bottom:1px solid var(--line);padding:16px 2px 15px;text-decoration:none;color:inherit;min-width:0;transition:color .15s ease}
+.card:hover{color:var(--accent-d)}
+.card-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.num{display:inline-flex;align-items:center;font-size:.76rem;font-weight:700;color:var(--accent);background:var(--soft);padding:3px 12px;border-radius:999px;line-height:1.4}
+.note-card .num{color:var(--term);background:#f7efe7}
+.kp-card .num{color:#0d766e;background:#f0fdfa}
+.date{font-size:.76rem;color:#8b949e}
+.card h2{font-size:1.05rem;margin:0 0 .32rem;line-height:1.5}
+.card p{margin:0;color:var(--sub);font-size:.88rem;line-height:1.65;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.meta{display:flex;align-items:center;gap:14px;margin-top:auto;padding-top:12px;color:#7b8189;font-size:.75rem}
+.meta .arrow{margin-left:auto;color:var(--accent);font-weight:700}
+.note-card .arrow{color:var(--term)}
+.kp-card .arrow{color:#0d766e}
+footer{text-align:center;margin-top:42px;color:#8b949e;font-size:.78rem}
+@media(max-width:860px){.grid.grid-3{grid-template-columns:1fr;column-gap:0}}
+@media(max-width:720px){.wrap{padding-top:36px}h1{font-size:1.55rem}.grid{grid-template-columns:1fr;column-gap:0}.card{padding:15px 2px 14px}.exam-banner{padding:15px 16px}}
+</style>
+<style>@view-transition{navigation:auto}html{background:#f6f7f9}</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">CHINESE PEDAGOGY · 期末闭卷随堂考复习站</div>
+    <h1>语文教学设计 · 期末复习手册</h1>
+    <p class="lede">对应第 17 周闭卷随堂考三大题型（课标论述 20 分 · 教学设计 40 分 · 案例分析 40 分），集成全量图文复习工作台、重点词挖空、78 道考情自测与四份官方课标全文检索。</p>
+    <div class="rule"></div>
+  </header>
+
+  <section class="exam-banner" aria-label="考情总纲">
+    <div class="exam-banner-main">
+      <div class="exam-banner-top">
+        <span class="exam-banner-tag">考情总纲 · 独立总览</span>
+        <span class="exam-banner-sub">闭卷 100 分全景 · 3 节原文 · 14 组语义要点 · 1 张真题原图</span>
+      </div>
+      <h2>考点与重点复习（往届期末真题与第 10、13 讲课堂原话）</h2>
+      <p>先看考情总纲定范围、看原题、明分差，再进入下方三大专题分块精背与刷题。</p>
+    </div>
+    <div class="exam-banner-acts">
+      <a class="exam-btn pri" href="./exam-kp/index.html">进入考情总纲工作台 →</a>
+    </div>
+  </section>
+
+  <h2 class="section-title kp-title">一、三大专题复习工作台（100% 全文直编 + 78 道自测）</h2>
+  <div class="grid grid-3">
+    <a class="card kp-card" href="./topic1-kp/index.html">
+      <div class="card-top"><span class="num">专题一</span><span class="date">课标论述（20分）</span></div>
+      <h2>义务教育语文课程标准核心论述与修订对照</h2>
+      <p>100% 完整收录《课标核心原文与采分骨架》及《2022/2025 核心差异对照》全文、图表与 28 道考情自测题。</p>
+      <div class="meta"><span>10 节完整原文 · 2 图/5 表/4 流程图 · 28 道自测题</span><span class="arrow">进入复习 →</span></div>
+    </a>
+    <a class="card kp-card" href="./topic2-kp/index.html">
+      <div class="card-top"><span class="num">专题二</span><span class="date">教学设计（40分）</span></div>
+      <h2>高频模块、六大文体、第四学段课标与五大创意课例</h2>
+      <p>100% 完整收录教学设计 4 份复习文档全部文字、10 张课件板书图、8 张流程图、23 段第四学段原文、5 份完整真实名师课例与 28 道自测题。</p>
+      <div class="meta"><span>23 节完整原文 · 10 图/11 表/8 流程图 · 28 道自测题</span><span class="arrow">进入复习 →</span></div>
+    </a>
+    <a class="card kp-card" href="./topic3-kp/index.html">
+      <div class="card-top"><span class="num">专题三</span><span class="date">案例分析（40分）</span></div>
+      <h2>教学流程目标评估与教学方法语言特色分析</h2>
+      <p>100% 完整收录案例分析 2 份复习文档全部文字、4 张实录分析表原图、2 张流程图、8 组真题/名师实录演练与 22 道自测题。</p>
+      <div class="meta"><span>8 节完整原文 · 4 图/6 表/2 流程图 · 22 道自测题</span><span class="arrow">进入复习 →</span></div>
+    </a>
+  </div>
+
+  <h2 class="section-title">二、官方语文课程标准全文（检索阅读版）</h2>
+  <div class="grid">
+    <a class="card" href="./standards/comp-2025/index.html">
+      <div class="card-top"><span class="num">义务教育 · 2025 修订</span><span class="date">核心备考基准</span></div>
+      <h2>义务教育语文课程标准（2022年版2025年修订）</h2>
+      <p>教育部 2025 日常修订版官方全文，支持左侧目录导航与全篇关键词实时检索高亮。</p>
+      <div class="meta"><span>官方全文检索</span><span class="arrow">查阅 →</span></div>
+    </a>
+    <a class="card" href="./standards/comp-2022/index.html">
+      <div class="card-top"><span class="num">义务教育 · 2022 原版</span><span class="date">历史对照基准</span></div>
+      <h2>义务教育语文课程标准（2022年版）</h2>
+      <p>教育部 2022 年 4 月颁布原版官方全文，供与 2025 日常修订版逐段核对。</p>
+      <div class="meta"><span>官方全文检索</span><span class="arrow">查阅 →</span></div>
+    </a>
+    <a class="card" href="./standards/hs-2025/index.html">
+      <div class="card-top"><span class="num">普通高中 · 2025 修订</span><span class="date">高中衔接参考</span></div>
+      <h2>普通高中语文课程标准（2017年版2025年修订）</h2>
+      <p>教育部普通高中 2025 日常修订版全文，供《谏太宗十思疏》等高中课例与任务群溯源查阅。</p>
+      <div class="meta"><span>官方全文检索</span><span class="arrow">查阅 →</span></div>
+    </a>
+    <a class="card" href="./standards/hs-2020/index.html">
+      <div class="card-top"><span class="num">普通高中 · 2020 修订</span><span class="date">高中历史对照</span></div>
+      <h2>普通高中语文课程标准（2017年版2020年修订）</h2>
+      <p>教育部普通高中 2017 年版 2020 年修订原版全文，供跨版本与跨学段概念对照。</p>
+      <div class="meta"><span>官方全文检索</span><span class="arrow">查阅 →</span></div>
+    </a>
+  </div>
+
+  <footer>基于《语文教学设计》14 讲精校稿、教育部 2022/2025 官方课标与精编笔记自动编译 · 共用样式脚本位于 <code>_shared/</code></footer>
+</div>
+<script>if('serviceWorker' in navigator && location.protocol !== 'file:'){navigator.serviceWorker.register('./sw.js').catch(function(){});}</script>
+</body>
+</html>

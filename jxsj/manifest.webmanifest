@@ -1,0 +1,25 @@
+{
+  "id": "./index.html",
+  "name": "语文教学设计 · 期末复习站",
+  "short_name": "语文教设",
+  "description": "语文教学设计期末闭卷复习：课标论述、教学设计、案例分析、精编笔记与官方课标原文",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#f6f7f9",
+  "icons": [
+    {
+      "src": "./_shared/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./_shared/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
