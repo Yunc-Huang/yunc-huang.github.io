@@ -461,17 +461,211 @@
     return { html: outHtml, terms: kept.slice(0, 18) };
   }
 
-  // 知识点：默认全部折叠
+  // 知识点：默认全部折叠；整卡可点击展开/关闭 + 小分点与子节可独立点击折叠/展开
+  function hasTextSelection() {
+    try {
+      var sel = window.getSelection && window.getSelection();
+      return !!(sel && !sel.isCollapsed && String(sel.toString() || '').trim());
+    } catch (e) { return false; }
+  }
+
   var folded = true;
   var bFold = document.getElementById('bFold');
+  function syncGlobalFoldBtn() {
+    if (!bFold) return;
+    var dets = document.querySelectorAll('.kp-det');
+    if (!dets.length) return;
+    var openCount = 0;
+    dets.forEach(function (d) { if (d.open) openCount++; });
+    folded = openCount === 0;
+    bFold.setAttribute('aria-pressed', String(!folded));
+    bFold.textContent = folded ? '全部展开' : '全部折叠';
+  }
   if (bFold) {
     bFold.addEventListener('click', function () {
       folded = !folded;
       document.querySelectorAll('.kp-det').forEach(function (d) { d.open = !folded; });
-      bFold.setAttribute('aria-pressed', String(!folded));
-      bFold.textContent = folded ? '全部展开' : '全部折叠';
+      syncGlobalFoldBtn();
     });
   }
+
+  function updateUnitPointsBtn(unit) {
+    if (!unit) return;
+    var btn = unit.querySelector('.kp-foot-pts');
+    if (!btn) return;
+    var pts = unit.querySelectorAll('li.kp-pt, .sub-sec');
+    if (!pts.length) { btn.style.display = 'none'; return; }
+    var allCollapsed = true;
+    for (var i = 0; i < pts.length; i++) {
+      if (!pts[i].classList.contains('is-collapsed')) { allCollapsed = false; break; }
+    }
+    btn.textContent = allCollapsed ? '展开各分点' : '折叠各分点';
+    btn.setAttribute('data-all-collapsed', allCollapsed ? '1' : '0');
+  }
+
+  (function initKpInteractiveFolding() {
+    var units = document.querySelectorAll('.kp-unit');
+    units.forEach(function (unit) {
+      var det = unit.querySelector('.kp-det');
+      var body = unit.querySelector('.kp-body');
+      if (det) {
+        unit.classList.toggle('is-open', !!det.open);
+        det.addEventListener('toggle', function () {
+          unit.classList.toggle('is-open', !!det.open);
+          syncGlobalFoldBtn();
+        });
+      }
+      if (!body) return;
+
+      // 1. 子节块 .sub-sec 标题支持点击折叠/展开
+      body.querySelectorAll('.sub-sec > .sub-h').forEach(function (sh) {
+        if (sh.querySelector('.sub-chev')) return;
+        var chev = document.createElement('span');
+        chev.className = 'sub-chev';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.textContent = '▾';
+        sh.insertBefore(chev, sh.firstChild);
+        sh.setAttribute('title', '点击折叠或展开本小节');
+      });
+
+      // 2. 从深到浅增强所有非 flat-li 的小分点 <li>，支持点击折叠/显示
+      var lis = [].slice.call(body.querySelectorAll('li:not(.flat-li)')).reverse();
+      lis.forEach(function (li) {
+        if (li.classList.contains('kp-pt')) return;
+        var first = li.firstChild;
+        while (first && first.nodeType === 3 && !first.nodeValue.trim()) {
+          first = first.nextSibling;
+        }
+        if (!first) return;
+
+        var isLeadEl = first.nodeType === 1 && (
+          first.classList.contains('kp-hd') ||
+          first.classList.contains('kp-em') ||
+          first.tagName === 'STRONG'
+        );
+
+        var hdSpan = document.createElement('span');
+        hdSpan.className = 'kp-pt-hd';
+        var chev = document.createElement('span');
+        chev.className = 'kp-pt-chev';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.textContent = '▾';
+        hdSpan.appendChild(chev);
+
+        var bdSpan = document.createElement('span');
+        bdSpan.className = 'kp-pt-bd';
+
+        if (isLeadEl) {
+          var rest = [];
+          var cur = first.nextSibling;
+          while (cur) { rest.push(cur); cur = cur.nextSibling; }
+          var hasBody = rest.some(function (n) {
+            return n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue.trim());
+          });
+          if (!hasBody) return;
+          hdSpan.appendChild(first);
+          rest.forEach(function (n) { bdSpan.appendChild(n); });
+          li.innerHTML = '';
+          li.appendChild(hdSpan);
+          li.appendChild(bdSpan);
+        } else {
+          var rawText = (li.textContent || '').replace(/\s+/g, ' ').trim();
+          if (rawText.length < 10) return;
+          var preview = rawText.length > 22 ? (rawText.slice(0, 22) + '…') : rawText;
+          hdSpan.setAttribute('data-preview', preview);
+          var nodes = [].slice.call(li.childNodes);
+          nodes.forEach(function (n) { bdSpan.appendChild(n); });
+          li.innerHTML = '';
+          li.appendChild(hdSpan);
+          li.appendChild(bdSpan);
+          li.classList.add('is-plain');
+        }
+        li.classList.add('kp-pt');
+      });
+
+      // 3. 展开态底部增加极轻操作行（折叠/展开各分点 + 收起本知识点）
+      if (det && !body.querySelector('.kp-foot')) {
+        var foot = document.createElement('div');
+        foot.className = 'kp-foot';
+        var hasPts = body.querySelectorAll('li.kp-pt, .sub-sec').length > 0;
+        if (hasPts) {
+          var ptsBtn = document.createElement('button');
+          ptsBtn.type = 'button';
+          ptsBtn.className = 'kp-foot-btn kp-foot-pts';
+          ptsBtn.textContent = '折叠各分点';
+          ptsBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var toOpen = ptsBtn.getAttribute('data-all-collapsed') === '1';
+            unit.querySelectorAll('li.kp-pt, .sub-sec').forEach(function (el) {
+              el.classList.toggle('is-collapsed', !toOpen);
+            });
+            updateUnitPointsBtn(unit);
+          });
+          foot.appendChild(ptsBtn);
+        }
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'kp-foot-btn';
+        closeBtn.textContent = '▴ 收起本知识点';
+        closeBtn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          det.open = false;
+          var tb = document.querySelector('.topbar');
+          var bar = document.querySelector('.pane.on .bar');
+          var topOff = (tb ? tb.offsetHeight : 58) + (bar ? bar.offsetHeight : 52) + 12;
+          var rect = unit.getBoundingClientRect();
+          if (rect.top < topOff) {
+            window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - topOff), behavior: 'smooth' });
+          }
+        });
+        foot.appendChild(closeBtn);
+        body.appendChild(foot);
+      }
+    });
+
+    // 统一委托点击：子节折叠、小分点折叠、以及扩大后的知识点整卡展开/关闭
+    var kpPane = document.getElementById('pane-kp');
+    if (kpPane) {
+      kpPane.addEventListener('click', function (e) {
+        if (hasTextSelection()) return;
+        if (e.target.closest('a, button, input, textarea, select, label, details.q-fold, .quiz-back-bar')) return;
+        if (e.target.tagName === 'STRONG' && document.body.classList.contains('cloze-kp')) return;
+
+        // 优先处理子节标题折叠
+        var subH = e.target.closest('.sub-h');
+        if (subH) {
+          var subSec = subH.closest('.sub-sec');
+          if (subSec) {
+            subSec.classList.toggle('is-collapsed');
+            updateUnitPointsBtn(subSec.closest('.kp-unit'));
+          }
+          return;
+        }
+
+        // 其次处理最近的小分点 <li> 折叠/显示（不冒泡收起外层大知识点）
+        var pt = e.target.closest('li.kp-pt');
+        if (pt) {
+          pt.classList.toggle('is-collapsed');
+          updateUnitPointsBtn(pt.closest('.kp-unit'));
+          return;
+        }
+
+        // 原生 <summary> 交由浏览器自行切换
+        if (e.target.closest('summary.kp-sum')) return;
+
+        // 扩大整卡点击热区：折叠态点击卡片任意空白展开；展开态点击卡片外缘/右侧/缩进留白也可关闭
+        var unit = e.target.closest('.kp-unit');
+        if (!unit) return;
+        var det = unit.querySelector('.kp-det');
+        if (!det) return;
+        if (!det.open) {
+          det.open = true;
+        } else {
+          det.open = false;
+        }
+      });
+    }
+  })();
 
   var bClozeKp = document.getElementById('bClozeKp');
   if (bClozeKp) {
